@@ -476,9 +476,14 @@ export default function UserProfile() {
 
       const confirmed = await showAlert({
         title: "Delete progress entry?",
-        description: title
-          ? `This will permanently remove the playtime, state, and history for "${title}". This action cannot be undone.`
-          : "This will permanently remove the playtime, state, and history for this game. This action cannot be undone.",
+        description: title ? (
+          <>
+            This will permanently remove the playtime, state, and history for
+            <span translate="no"> {title}</span>. This action cannot be undone.
+          </>
+        ) : (
+          "This will permanently remove the playtime, state, and history for this game. This action cannot be undone."
+        ),
         affirmativeText: "Delete",
         negativeText: "Cancel",
       });
@@ -843,7 +848,10 @@ export default function UserProfile() {
                         width={126}
                         height={170}
                       />
-                      <div className="mt-3 line-clamp-2 text-sm font-medium text-gv-text">
+                      <div
+                        className="mt-3 line-clamp-2 text-sm font-medium text-gv-text"
+                        translate="no"
+                      >
                         {title}
                       </div>
                     </div>

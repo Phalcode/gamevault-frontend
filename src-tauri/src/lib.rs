@@ -513,17 +513,36 @@ pub fn run() {
           .cloned()
           .expect("main window config is missing from tauri.conf.json");
         WebviewWindowBuilder::from_config(app.handle(), &window_config)?
-          .on_new_window(|url, _features| match url.scheme() {
-            // Only hand real web pages to the webview. Everything else
-            // (file:, tauri:, javascript: ...) stays blocked.
-            "http" | "https" | "about" => {
-              log::info!(
-                "allowing popup for host {}",
-                url.host_str().unwrap_or("unknown")
-              );
-              NewWindowResponse::Allow
+          .on_new_window(|url, _features| {
+            let host = url.host_str().unwrap_or_default();
+            let is_youtube = matches!(url.scheme(), "http" | "https")
+              && (host == "youtube.com"
+                || host.ends_with(".youtube.com")
+                || host == "youtu.be"
+                || host.ends_with(".youtu.be"));
+
+            if is_youtube {
+              let url = url.to_string();
+              tauri::async_runtime::spawn(async move {
+                if let Err(error) = games::open_external_url(url).await {
+                  log::error!("failed to open YouTube URL in default browser: {error}");
+                }
+              });
+              return NewWindowResponse::Deny;
             }
-            _ => NewWindowResponse::Deny,
+
+            match url.scheme() {
+              // Only hand real web pages to the webview. Everything else
+              // (file:, tauri:, javascript: ...) stays blocked.
+              "http" | "https" | "about" => {
+                log::info!(
+                  "allowing popup for host {}",
+                  url.host_str().unwrap_or("unknown")
+                );
+                NewWindowResponse::Allow
+              }
+              _ => NewWindowResponse::Deny,
+            }
           })
           .build()?;
       }

@@ -62,11 +62,11 @@ export function Toast({
   ...props
 }: {
   tone?: ToastTone;
-  title: string;
-  description?: string;
+  title: React.ReactNode;
+  description?: React.ReactNode;
   onDismiss?: () => void;
   className?: string;
-} & HTMLMotionProps<"div">) {
+} & Omit<HTMLMotionProps<"div">, "title">) {
   const { rail, icon, Icon } = tones[tone];
 
   return (

@@ -222,7 +222,12 @@ const GameCard = memo(function GameCard({
       });
 
       showAlert({
-        title: `Added ${resolvedTitle} to the download queue`,
+        title: (
+          <>
+            Added <span translate="no">{resolvedTitle}</span> to the download
+            queue
+          </>
+        ),
       });
     },
     [game.id, localGame, showAlert, startDownload],

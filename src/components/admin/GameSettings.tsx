@@ -1123,7 +1123,12 @@ export function GameSettings({
 
     if (isPortableInstallType(installedGame.gameType)) {
       const confirmed = await showAlert({
-        title: `Are you sure you want to uninstall ${resolvedTitle} ?`,
+        title: (
+          <>
+            Are you sure you want to uninstall{" "}
+            <span translate="no">{resolvedTitle}</span>?
+          </>
+        ),
         affirmativeText: "Yes",
         negativeText: "No",
       });
@@ -1186,12 +1191,22 @@ export function GameSettings({
       const confirmed = await showAlert(
         configuredUninstaller
           ? {
-              title: `Are you sure you want to uninstall '${resolvedTitle}' ?`,
+              title: (
+                <>
+                  Are you sure you want to uninstall{" "}
+                  <span translate="no">{resolvedTitle}</span>?
+                </>
+              ),
               affirmativeText: "Yes",
               negativeText: "No",
             }
           : {
-              title: `Are you sure you want to uninstall '${resolvedTitle}' ?`,
+              title: (
+                <>
+                  Are you sure you want to uninstall{" "}
+                  <span translate="no">{resolvedTitle}</span>?
+                </>
+              ),
               description:
                 "As this is a Windows Setup Game, you will need to select an uninstall executable manually",
               affirmativeText: "Yes",
@@ -3016,7 +3031,10 @@ export function GameSettings({
                                         <div className="mb-1 text-gv-muted">
                                           Title:
                                         </div>
-                                        <div className="leading-relaxed text-gv-text">
+                                        <div
+                                          className="leading-relaxed text-gv-text"
+                                          translate="no"
+                                        >
                                           {currentShownMappedGame.title ||
                                             "N/A"}
                                         </div>
@@ -4555,8 +4573,8 @@ export function GameSettings({
           </div>
 
           {/* Bottom left info */}
-          <div className="absolute bottom-4 left-4 text-xs text-gv-muted flex flex-row gap-4 lg:flex-col lg:gap-0 lg:space-y-0.5">
-            <div className="truncate max-w-[200px] lg:max-w-none">
+          <div className="absolute bottom-4 left-4 max-w-[calc(100vw-2rem)] flex flex-row flex-wrap gap-4 text-xs text-gv-muted sm:max-w-44 lg:flex-col lg:gap-0 lg:space-y-0.5">
+            <div className="min-w-0 max-w-full truncate" translate="no">
               {workingGame.metadata?.title || workingGame.title || "Unknown"}
             </div>
             <div>ID: {workingGame.id}</div>

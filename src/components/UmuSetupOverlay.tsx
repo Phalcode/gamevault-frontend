@@ -62,11 +62,18 @@ export function UmuSetupOverlay({
           <div className="min-w-0">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
-              {installing
-                ? "umu-launcher lets GameVault run Windows games on Linux. Downloading and setting it up — this can take a moment."
-                : gameTitle
-                  ? `Preparing the Wine/Proton environment for ${gameTitle}. The first launch downloads UMU-Proton and the Steam runtime, which can take a few minutes.`
-                  : "Preparing the Wine/Proton environment. The first launch downloads UMU-Proton and the Steam runtime, which can take a few minutes."}
+              {installing ? (
+                "umu-launcher lets GameVault run Windows games on Linux. Downloading and setting it up — this can take a moment."
+              ) : gameTitle ? (
+                <>
+                  Preparing the Wine/Proton environment for{" "}
+                  <span translate="no">{gameTitle}</span>. The first launch
+                  downloads UMU-Proton and the Steam runtime, which can take a
+                  few minutes.
+                </>
+              ) : (
+                "Preparing the Wine/Proton environment. The first launch downloads UMU-Proton and the Steam runtime, which can take a few minutes."
+              )}
             </DialogDescription>
           </div>
         </div>

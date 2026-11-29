@@ -26,8 +26,8 @@ import { isTauriApp } from "@/utils/tauri";
 // Shape of a queued alert request
 export interface AlertDialogRequest {
   id: number;
-  title: string;
-  description?: string;
+  title: React.ReactNode;
+  description?: React.ReactNode;
   /** Optional raw process/console output rendered in a terminal-style block. */
   log?: string;
   affirmativeText?: string;
@@ -38,8 +38,8 @@ export interface AlertDialogRequest {
 
 interface AlertDialogContextValue {
   showAlert: (options: {
-    title: string;
-    description?: string;
+    title: React.ReactNode;
+    description?: React.ReactNode;
     log?: string;
     affirmativeText?: string;
     negativeText?: string;

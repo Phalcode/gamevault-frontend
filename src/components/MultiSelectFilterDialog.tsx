@@ -317,6 +317,16 @@ export default function MultiSelectFilterDialog({
           </div>
         )}
 
+        {!loading && !error && (
+          <div
+            className="mb-2 text-right text-xs text-gv-muted"
+            role="status"
+            aria-live="polite"
+          >
+            {filteredItems.length} found
+          </div>
+        )}
+
         {/* Items list */}
         {loading && <div className="text-sm text-fg-muted">Loading...</div>}
         {error && <div className="text-sm text-red-500">{error}</div>}
