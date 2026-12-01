@@ -14,6 +14,7 @@ node_modules
 dist
 dist-ssr
 *.local
+.env.plus
 release-assets/
 updater-metadata/
 coverage/

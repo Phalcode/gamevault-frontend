@@ -4,6 +4,7 @@
 
 ### Changes
 
+- GameVault+ is available on every GameVault server and cannot be switched off by a server setting. Phalcode login and subscription control access; sign in, check the subscription, recheck it, manage billing or subscribe from the GameVault+ tab.
 - Download cards now offer a "Create Desktop Shortcut" toggle. When enabled, a desktop shortcut is created automatically as soon as the game finishes installing.
 - [#95](https://github.com/Phalcode/gamevault-frontend/issues/95) Installed games from every server now stay visible and playable when connected to another server, labelled "From other Server" with the origin URL in the tooltip and Game Settings. Their installation and launch options remain available, while installed markers only apply to games actually installed on the current server, even when game IDs collide.
 - Playtime from games installed from another server is now collected while connected elsewhere and sent to the game's own server the next time you connect to it.

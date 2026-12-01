@@ -15,6 +15,12 @@ export default defineConfig({
     watch: {
       ignored: ["**/src-tauri/**"],
     },
+    // The GameVault+ service is a same-origin BFF in production. In development
+    // Vite proxies it so the app can keep using relative `/api/plus` URLs and
+    // host-only HttpOnly cookies keep working.
+    proxy: {
+      "/api/plus": process.env.GV_PLUS_BFF_URL || "http://127.0.0.1:3001",
+    },
   },
   build: {
     // Acknowledges the larger vendor/analytics bundles produced by rolldown.

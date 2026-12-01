@@ -15,6 +15,7 @@ import {
 } from "./context/AlertDialogContext";
 import { AppUpdaterProvider } from "./context/AppUpdaterContext";
 import { AuthProvider } from "./context/AuthContext";
+import { GameVaultPlusProvider } from "./context/GameVaultPlusContext";
 import { DownloadProvider } from "./context/DownloadContext";
 import { GamepadProvider } from "./context/GamepadContext";
 import { IgnoreListProvider } from "./context/IgnoreListContext";
@@ -38,6 +39,7 @@ const UserProfile = lazy(() => import("./pages/UserProfile"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Downloads = lazy(() => import("./pages/Downloads"));
+const GameVaultPlus = lazy(() => import("./pages/GameVaultPlus"));
 import { applyTheme, getStoredTheme } from "./utils/theme";
 import { applyZoom, getStoredZoom, registerZoomHotkeys } from "./utils/zoom";
 import { registerReloadHotkey } from "./utils/reload";
@@ -184,6 +186,14 @@ if (isLaunchLogWindow) {
                                     <Route
                                       path="settings"
                                       element={<Settings />}
+                                    />
+                                    <Route
+                                      path="gamevault-plus"
+                                      element={
+                                        <GameVaultPlusProvider>
+                                          <GameVaultPlus />
+                                        </GameVaultPlusProvider>
+                                      }
                                     />
                                     <Route
                                       path="admin"

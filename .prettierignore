@@ -1,0 +1,11 @@
+# Build and local-only artifacts. Keep formatting focused on source files.
+node_modules
+dist
+coverage
+release-assets
+updater-metadata
+.vscode-edge-profile
+public/bergamot-engine
+src-tauri/target
+src-tauri/gen
+pnpm-lock.yaml

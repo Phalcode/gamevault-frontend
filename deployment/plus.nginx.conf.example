@@ -1,0 +1,20 @@
+# Example reverse-proxy block for the GameVault+ web service.
+#
+# The service must share the web app origin so its cookies are first-party.
+# Merge the /api/plus/ location into the site that serves the web app, before
+# any generic /api/ proxy. See server/README.md for the environment variables.
+#
+# The app's own security headers belong in the static `location /` block, not
+# at server level: a server-level add_header is inherited by proxied responses
+# and would add a second CSP to the callback page.
+
+location /api/plus/ {
+    proxy_pass http://127.0.0.1:3001;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 30s;
+    # The callback page sets its own nonce CSP and X-Frame-Options.
+    proxy_hide_header X-Powered-By;
+}

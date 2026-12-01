@@ -61,6 +61,34 @@ Uncheck "Remember me" on login if you want the refresh token removed right after
 
 If backend endpoints change, update the paths in `AuthContext` and the admin hook.
 
+## GameVault+ tab (web)
+
+The web app has a GameVault+ page at `/gamevault-plus`, opened from the sidebar
+GameVault+ button. The page always renders: no server setting or admin toggle
+hides it or switches GameVault+ off. Phalcode login and subscription state
+control which users get the premium features.
+
+Sign-in runs in a separate window and the Phalcode tokens stay server-side
+behind an opaque HttpOnly session cookie. The desktop app keeps its existing
+external GameVault+ link; the web flow is separate.
+
+The page uses the same-origin service in [`server/`](server/README.md). If that
+service is missing or misconfigured, sign-in fails, but the tab is not hidden or
+disabled. There is no supported server-side switch to turn GameVault+ off.
+
+Local development with the included fake identity provider:
+
+```bash
+pnpm dev:mock-idp   # fake Phalcode sign-in on 127.0.0.1:4010
+pnpm dev:plus       # GameVault+ service on 127.0.0.1:3001
+pnpm dev            # web app on http://localhost:5173
+```
+
+Copy [`.env.plus.example`](.env.plus.example) to `.env.plus` first. The mock
+values are listed in [`server/README.md`](server/README.md). Real sign-in needs
+a registered Keycloak web client; the desktop `gamevault-app` client cannot be
+reused because its only redirect URI is the desktop loopback address.
+
 ## Desktop Auto-Updates
 
 The desktop app (Tauri) updates itself from GitHub Releases.

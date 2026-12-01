@@ -1,0 +1,313 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import {
+  GameVaultPlusProvider,
+  useGameVaultPlus,
+} from "@/context/GameVaultPlusContext";
+import type { PlusState } from "@/lib/plus/types";
+
+const mocks = vi.hoisted(() => ({
+  showAlert: vi.fn(async () => true),
+  trackEvent: vi.fn(),
+}));
+
+vi.mock("@/context/AlertDialogContext", () => ({
+  useAlertDialog: () => ({ showAlert: mocks.showAlert }),
+}));
+
+vi.mock("@/utils/analytics", () => ({
+  trackEvent: mocks.trackEvent,
+}));
+
+const signedOut: PlusState = {
+  available: true,
+  unavailableReason: null,
+  environment: "production",
+  linked: false,
+  displayName: null,
+  entitled: false,
+  currentPeriodStart: null,
+  currentPeriodEnd: null,
+  stale: false,
+  lastCheckedAt: null,
+  error: null,
+  links: {
+    account: "https://phalco.de/account",
+    checkout: "https://phalco.de/products/gamevault-plus/checkout",
+    checkoutWithPaywall:
+      "https://phalco.de/products/gamevault-plus/checkout?hit_paywall=true",
+    learnMore: "https://gamevau.lt/docs/gamevault-plus/introduction",
+  },
+};
+
+const linked: PlusState = {
+  ...signedOut,
+  linked: true,
+  displayName: "Demo User",
+  entitled: true,
+  currentPeriodStart: "2026-01-01T00:00:00.000Z",
+  currentPeriodEnd: "2027-01-01T00:00:00.000Z",
+};
+
+function json(body: unknown, status = 200, contentType = "application/json") {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: {
+      get(name: string) {
+        return name.toLowerCase() === "content-type" ? contentType : null;
+      },
+    },
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  } as unknown as Response;
+}
+
+function renderProvider(initialEntry = "/gamevault-plus") {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <GameVaultPlusProvider>
+        <Probe />
+      </GameVaultPlusProvider>
+    </MemoryRouter>,
+  );
+}
+
+function Probe() {
+  const c = useGameVaultPlus();
+  return (
+    <div>
+      <span data-testid="available">{String(c.state.available)}</span>
+      <span data-testid="linked">{String(c.state.linked)}</span>
+      <span data-testid="reason">{c.state.unavailableReason ?? ""}</span>
+      <span data-testid="displayName">{c.state.displayName ?? ""}</span>
+      <span data-testid="busy">{c.busy ?? "none"}</span>
+      <span data-testid="notice">{c.notice ?? ""}</span>
+      <span data-testid="error">{c.actionError ?? ""}</span>
+      <span data-testid="popupBlocked">{String(c.popupBlocked)}</span>
+      <button onClick={() => void c.login()}>login</button>
+      <button onClick={() => void c.logout()}>logout</button>
+      <button onClick={() => void c.recheck()}>recheck</button>
+    </div>
+  );
+}
+
+function fakePopup() {
+  return {
+    closed: false,
+    focus: vi.fn(),
+    close: vi.fn(),
+  } as unknown as Window;
+}
+
+function authMessage(ok: boolean, reason?: string, source?: Window) {
+  return new MessageEvent("message", {
+    data: { type: "gamevault:plus:auth", version: 1, ok, reason },
+    origin: window.location.origin,
+    source: source as unknown as MessageEventSource,
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  mocks.showAlert.mockClear();
+  mocks.showAlert.mockResolvedValue(true);
+  mocks.trackEvent.mockClear();
+  localStorage.clear();
+});
+
+describe("GameVaultPlusProvider", () => {
+  it("loads the state and shows signed out", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(signedOut)),
+    );
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("available").textContent).toBe("true"),
+    );
+    expect(screen.getByTestId("linked").textContent).toBe("false");
+  });
+
+  it("marks unsupported deployments as unavailable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json("<html></html>", 200, "text/html")),
+    );
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("reason").textContent).toBe(
+        "unsupported_deployment",
+      ),
+    );
+    expect(screen.getByTestId("available").textContent).toBe("false");
+  });
+
+  it("reports an unreachable service without crashing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      }),
+    );
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("reason").textContent).toBe("unreachable"),
+    );
+    expect(screen.getByTestId("error").textContent).toContain(
+      "Couldn't reach the GameVault+ service",
+    );
+  });
+
+  it("logs in through the popup and refreshes the state", async () => {
+    let sessionCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/session")) {
+          sessionCalls += 1;
+          return json(sessionCalls === 1 ? signedOut : linked);
+        }
+        return json(signedOut);
+      }),
+    );
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup);
+
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("available").textContent).toBe("true"),
+    );
+
+    fireEvent.click(screen.getByText("login"));
+    window.dispatchEvent(authMessage(true, "connected", popup));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("linked").textContent).toBe("true"),
+    );
+    expect(screen.getByTestId("notice").textContent).toBe(
+      "Connected to Phalcode.",
+    );
+    expect(screen.getByTestId("busy").textContent).toBe("none");
+  });
+
+  it("reports a blocked popup so the page can offer a fallback", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(signedOut)),
+    );
+    vi.spyOn(window, "open").mockReturnValue(null);
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("available").textContent).toBe("true"),
+    );
+
+    fireEvent.click(screen.getByText("login"));
+    await waitFor(() =>
+      expect(screen.getByTestId("popupBlocked").textContent).toBe("true"),
+    );
+  });
+
+  it("shows a neutral notice when the popup is cancelled", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(signedOut)),
+    );
+    const popup = fakePopup();
+    vi.spyOn(window, "open").mockReturnValue(popup);
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("available").textContent).toBe("true"),
+    );
+
+    fireEvent.click(screen.getByText("login"));
+    window.dispatchEvent(authMessage(false, "cancelled", popup));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("notice").textContent).toContain(
+        "Sign-in was cancelled",
+      ),
+    );
+    expect(screen.getByTestId("linked").textContent).toBe("false");
+  });
+
+  it("confirms and performs logout", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/logout")) return json(signedOut);
+        return json(linked);
+      }),
+    );
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("linked").textContent).toBe("true"),
+    );
+
+    fireEvent.click(screen.getByText("logout"));
+    await waitFor(() => expect(mocks.showAlert).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByTestId("linked").textContent).toBe("false"),
+    );
+    expect(screen.getByTestId("notice").textContent).toBe(
+      "Signed out of Phalcode.",
+    );
+  });
+
+  it("rechecks the license", async () => {
+    let rechecked = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/recheck")) {
+          rechecked = true;
+          return json({ ...linked, displayName: "Rechecked User" });
+        }
+        return json(linked);
+      }),
+    );
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("linked").textContent).toBe("true"),
+    );
+
+    fireEvent.click(screen.getByText("recheck"));
+    await waitFor(() => expect(rechecked).toBe(true));
+    await waitFor(() =>
+      expect(screen.getByTestId("displayName").textContent).toBe(
+        "Rechecked User",
+      ),
+    );
+    expect(screen.getByTestId("notice").textContent).toBe("License rechecked.");
+  });
+
+  it("consumes the plus query parameter from the full-window fallback", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(linked)),
+    );
+    renderProvider("/gamevault-plus?plus=connected");
+    await waitFor(() =>
+      expect(screen.getByTestId("notice").textContent).toBe(
+        "Connected to Phalcode.",
+      ),
+    );
+  });
+
+  it("does not call the service in the desktop build", async () => {
+    localStorage.setItem("gv_debug_tauri_mode", "true");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("reason").textContent).toBe("desktop"),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

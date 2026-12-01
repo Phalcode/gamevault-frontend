@@ -12,7 +12,22 @@ export default defineConfig([
     "src-tauri/gen",
     "release-assets",
     "updater-metadata",
+    "public/bergamot-engine",
+    ".vscode-edge-profile",
   ]),
+  {
+    // Node-side GameVault+ service. Plain ESM so it runs without a build step.
+    files: ["server/**/*.mjs"],
+    extends: [js.configs.recommended, eslintConfigPrettier],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      globals: globals.node,
+    },
+    rules: {
+      "no-unused-vars": ["error", { varsIgnorePattern: "^[A-Z_]" }],
+    },
+  },
   {
     files: ["**/*.{js,jsx}"],
     extends: [
