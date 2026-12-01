@@ -53,6 +53,13 @@ pub(crate) struct AppSettings {
   /// automatic recovery reload stay active either way.
   #[serde(default)]
   pub diagnostics_verbose: bool,
+  /// Accept any TLS certificate for the app's own requests (Developer Tools).
+  ///
+  /// Meant as a last resort for servers whose certificate cannot be installed
+  /// in the system store. Only the native downloader, image fetches and the
+  /// playtime sync are affected: the webview validates on its own either way.
+  #[serde(default)]
+  pub ignore_tls_errors: bool,
   /// Anonymous usage analytics consent. `None` means the user never chose, which
   /// defaults to enabled (opt-out).
   ///
@@ -343,5 +350,24 @@ pub(crate) async fn set_diagnostics_verbose(
   crate::frontend_watchdog::set_verbose(enabled);
   let mut settings = load_settings(&app);
   settings.diagnostics_verbose = enabled;
+  save_settings(&app, &settings)
+}
+
+/// Whether the native requests accept any TLS certificate (Developer Tools).
+#[tauri::command]
+pub(crate) async fn get_ignore_tls_errors(app: tauri::AppHandle) -> bool {
+  load_settings(&app).ignore_tls_errors
+}
+
+#[tauri::command]
+pub(crate) async fn set_ignore_tls_errors(
+  app: tauri::AppHandle,
+  enabled: bool,
+) -> Result<(), String> {
+  // Applied before saving so a failing write still leaves the session in the
+  // state the user just chose.
+  crate::net::set_ignore_tls_errors(enabled);
+  let mut settings = load_settings(&app);
+  settings.ignore_tls_errors = enabled;
   save_settings(&app, &settings)
 }

@@ -612,6 +612,12 @@ pub fn run() {
       frontend_watchdog::set_verbose(settings::load_settings(app.handle()).diagnostics_verbose);
       frontend_watchdog::start_watchdog(app.handle().clone());
 
+      // ── Native request trust settings ──────────────────────────────────
+      // The Developer Tools "Ignore Certificate Errors" switch has to reach the
+      // HTTP client before the first native request (download, image fetch,
+      // playtime sync).
+      net::set_ignore_tls_errors(settings::load_settings(app.handle()).ignore_tls_errors);
+
       // ── Time tracker diagnostics log ───────────────────────────────────
       // Records every tracker tick, match transition and credit outcome.
       // Disabled for now via `tracker_log::ENABLED`; the tracker keeps its
@@ -752,6 +758,8 @@ pub fn run() {
       settings::set_always_show_launch_logs,
       settings::get_diagnostics_verbose,
       settings::set_diagnostics_verbose,
+      settings::get_ignore_tls_errors,
+      settings::set_ignore_tls_errors,
       rendering::get_rendering_diagnostics,
       rendering::get_webkit_settings,
       rendering::set_webkit_smooth_scrolling,

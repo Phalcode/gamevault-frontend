@@ -513,6 +513,24 @@ const SETTINGS_SEARCH_INDEX: SearchableSetting[] = [
     keywords: ["log", "logging", "diagnostics", "debug", "freeze", "watchdog"],
   },
   {
+    id: "developer-ignore-tls-errors",
+    title: "Ignore Certificate Errors",
+    description: "Accept any TLS certificate for the app's own requests",
+    category: "developer",
+    keywords: [
+      "ssl",
+      "tls",
+      "certificate",
+      "cert",
+      "self-signed",
+      "selfsigned",
+      "ca",
+      "https",
+      "insecure",
+    ],
+    desktopOnly: true,
+  },
+  {
     id: "rendering-smooth-scroll",
     title: "Smooth Scrolling",
     description: "Toggle WebKitGTK smooth-scroll animation",
@@ -764,6 +782,7 @@ export default function Settings() {
   const [alwaysShowLaunchLogs, setAlwaysShowLaunchLogs] =
     useState<boolean>(false);
   const [verboseDiagnostics, setVerboseDiagnostics] = useState<boolean>(false);
+  const [ignoreTlsErrors, setIgnoreTlsErrors] = useState<boolean>(false);
   const [autoExtract, setAutoExtract] = useState<boolean>(() => {
     try {
       return localStorage.getItem(AUTO_EXTRACT_KEY) === "1";
@@ -1115,6 +1134,41 @@ export default function Settings() {
       }
     })();
   }, [verboseDiagnostics, isTauri]);
+
+  // Load and persist the Developer Tools "Ignore Certificate Errors" switch
+  // (desktop only). Same ordering rule as the diagnostics logging above: the
+  // stored value has to be read before the sync effect may write.
+  const ignoreTlsErrorsLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!isTauri) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const stored = await invoke<boolean>("get_ignore_tls_errors");
+        if (!cancelled) setIgnoreTlsErrors(stored);
+      } catch (e) {
+        console.error("Failed to load certificate error preference:", e);
+      } finally {
+        ignoreTlsErrorsLoadedRef.current = true;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isTauri]);
+
+  useEffect(() => {
+    if (!isTauri || !ignoreTlsErrorsLoadedRef.current) return;
+    (async () => {
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        await invoke("set_ignore_tls_errors", { enabled: ignoreTlsErrors });
+      } catch (e) {
+        console.error("Failed to sync certificate error preference:", e);
+      }
+    })();
+  }, [ignoreTlsErrors, isTauri]);
 
   // Persist auto-flow settings to localStorage
   useEffect(() => {
@@ -2680,6 +2734,28 @@ export default function Settings() {
                           />
                         </SettingsRow>
                       </SettingsGroup>
+
+                      {isDesktopApp && (
+                        <SettingsGroup
+                          id="setting-developer-ignore-tls-errors"
+                          className={rowHighlight("developer-ignore-tls-errors")}
+                          caption="Certificates"
+                        >
+                          <SettingsRow>
+                            <SettingsLabel
+                              title="Ignore Certificate Errors"
+                              description="Accept any TLS certificate for the app's own downloads, image fetches and playtime sync. Only for a server whose self-signed certificate cannot be installed in the system certificate store; the window itself keeps validating."
+                            />
+                            <Switch
+                              name="ignoreTlsErrors"
+                              color="indigo"
+                              aria-label="Ignore certificate errors for native requests"
+                              checked={ignoreTlsErrors}
+                              onChange={(v: boolean) => setIgnoreTlsErrors(v)}
+                            />
+                          </SettingsRow>
+                        </SettingsGroup>
+                      )}
 
                       <SettingsGroup
                         id="setting-developer-toasts"
