@@ -97,7 +97,7 @@ export function AccountSection({
                 className="size-4"
                 aria-hidden="true"
               />
-              {busy === "logout" ? "Logging out…" : "Logout"}
+              {busy === "logout" ? "Disconnecting…" : "Disconnect"}
             </Button>
           ) : (
             <Button

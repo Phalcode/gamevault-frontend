@@ -203,11 +203,11 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     if (isDesktop || busyRef.current) return;
     const confirmed = await showAlert({
-      title: "Disconnect GameVault+ on this server?",
+      title: "Disconnect GameVault+ from this server?",
       description:
-        "Your Phalcode account stays signed in. GameVault+ features will no longer be usable on this server until you connect it again.",
-      affirmativeText: "Yes",
-      negativeText: "No",
+        "This only disconnects GameVault+ on this server. Your Phalcode account and subscription stay active, so you can connect again at any time.",
+      affirmativeText: "Disconnect",
+      negativeText: "Cancel",
       tone: "warning",
     });
     if (!confirmed) return;
@@ -220,17 +220,17 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
       const next = await logoutPlus();
       if (!mountedRef.current) return;
       setState(next);
-      setNotice("GameVault+ disconnected on this server.");
+      setNotice("GameVault+ disconnected from this server.");
       trackEvent("gamevault_plus_logout");
     } catch (error) {
       if (!mountedRef.current) return;
       if (error instanceof PlusApiError) {
         if (error.status === 401) await load({ silent: true });
-        setActionError(plusErrorCopy(error.code) ?? "Couldn't sign out.");
+        setActionError(plusErrorCopy(error.code) ?? "Couldn't disconnect GameVault+.");
       } else if (error instanceof PlusUnavailableError) {
         setActionError("GameVault+ isn't available on this deployment.");
       } else {
-        setActionError("Couldn't sign out. Please try again.");
+        setActionError("Couldn't disconnect GameVault+. Please try again.");
       }
     } finally {
       busyRef.current = null;

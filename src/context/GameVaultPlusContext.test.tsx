@@ -251,11 +251,21 @@ describe("GameVaultPlusProvider", () => {
 
     fireEvent.click(screen.getByText("logout"));
     await waitFor(() => expect(mocks.showAlert).toHaveBeenCalled());
+    expect(mocks.showAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Disconnect GameVault+ from this server?",
+        description: expect.stringContaining(
+          "Your Phalcode account and subscription stay active",
+        ),
+        affirmativeText: "Disconnect",
+        negativeText: "Cancel",
+      }),
+    );
     await waitFor(() =>
       expect(screen.getByTestId("linked").textContent).toBe("false"),
     );
     expect(screen.getByTestId("notice").textContent).toBe(
-      "GameVault+ disconnected on this server.",
+      "GameVault+ disconnected from this server.",
     );
   });
 
