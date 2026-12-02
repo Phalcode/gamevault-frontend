@@ -72,6 +72,20 @@ export function AccountSection({
               Manage
             </Button>
           )}
+          {linked && state.error === "session_expired" && (
+            <Button
+              type="button"
+              color="indigo"
+              onClick={() => void onLogin()}
+              disabled={disabled}
+            >
+              <ArrowRightEndOnRectangleIcon
+                className="size-4"
+                aria-hidden="true"
+              />
+              {busy === "login" ? "Waiting for sign-in…" : "Sign in again"}
+            </Button>
+          )}
           {linked ? (
             <Button
               type="button"

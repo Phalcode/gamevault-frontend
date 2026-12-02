@@ -255,7 +255,7 @@ describe("GameVaultPlusProvider", () => {
       expect(screen.getByTestId("linked").textContent).toBe("false"),
     );
     expect(screen.getByTestId("notice").textContent).toBe(
-      "Signed out of Phalcode.",
+      "GameVault+ disconnected on this server.",
     );
   });
 
@@ -311,3 +311,4 @@ describe("GameVaultPlusProvider", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+

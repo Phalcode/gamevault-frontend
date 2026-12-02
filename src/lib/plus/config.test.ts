@@ -49,7 +49,7 @@ describe("plus config", () => {
   });
 
   it("maps errors to user copy", () => {
-    expect(plusErrorCopy("session_expired")).toContain("session expired");
+    expect(plusErrorCopy("session_expired")).toContain("cached GameVault+ license");
     expect(plusErrorCopy("subscription_unavailable")).toContain(
       "Couldn't reach Phalcode",
     );
@@ -57,3 +57,4 @@ describe("plus config", () => {
     expect(plusErrorCopy(null)).toBeNull();
   });
 });
+

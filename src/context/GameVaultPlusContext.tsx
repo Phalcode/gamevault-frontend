@@ -29,8 +29,8 @@ import {
 } from "@/lib/plus/api";
 import { openPlusLoginPopup } from "@/lib/plus/authPopup";
 import {
-  PLUS_AUTH_START_URL,
   UNAVAILABLE_PLUS_STATE,
+  plusAuthStartUrl,
   plusErrorCopy,
 } from "@/lib/plus/config";
 import type { PlusBusyAction, PlusState } from "@/lib/plus/types";
@@ -203,9 +203,9 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     if (isDesktop || busyRef.current) return;
     const confirmed = await showAlert({
-      title: "Log out of Phalcode?",
+      title: "Disconnect GameVault+ on this server?",
       description:
-        "Are you sure you want to log out of your Phalcode account? GameVault+ features will no longer be usable.",
+        "Your Phalcode account stays signed in. GameVault+ features will no longer be usable on this server until you connect it again.",
       affirmativeText: "Yes",
       negativeText: "No",
       tone: "warning",
@@ -220,7 +220,7 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
       const next = await logoutPlus();
       if (!mountedRef.current) return;
       setState(next);
-      setNotice("Signed out of Phalcode.");
+      setNotice("GameVault+ disconnected on this server.");
       trackEvent("gamevault_plus_logout");
     } catch (error) {
       if (!mountedRef.current) return;
@@ -248,7 +248,14 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
       const next = await recheckPlusState();
       if (!mountedRef.current) return;
       setState(next);
-      setNotice("License rechecked.");
+      if (next.stale) {
+        setActionError(
+          plusErrorCopy(next.error) ??
+            "Couldn't refresh the license. Showing your last known subscription.",
+        );
+      } else {
+        setNotice("License rechecked.");
+      }
       trackEvent("gamevault_plus_recheck");
     } catch (error) {
       if (!mountedRef.current) return;
@@ -269,7 +276,7 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
   }, [isDesktop, load]);
 
   const startInThisWindow = useCallback(() => {
-    window.location.assign(PLUS_AUTH_START_URL);
+    window.location.assign(plusAuthStartUrl());
   }, []);
 
   const clearNotice = useCallback(() => setNotice(null), []);

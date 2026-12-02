@@ -11,6 +11,16 @@ export const PLUS_API_BASE = "/api/plus";
 export const PLUS_AUTH_START_URL = `${PLUS_API_BASE}/auth/start`;
 export const PLUS_PAGE_PATH = "/gamevault-plus";
 
+/**
+ * The GameVault backend needs the browser's origin to return the popup to the
+ * right place. It validates the value against the request host, so passing it
+ * is not an open redirect.
+ */
+export function plusAuthStartUrl(): string {
+  if (typeof window === "undefined") return PLUS_AUTH_START_URL;
+  return `${PLUS_AUTH_START_URL}?origin=${encodeURIComponent(window.location.origin)}`;
+}
+
 export const PLUS_LEARN_MORE_URL =
   "https://gamevau.lt/docs/gamevault-plus/introduction";
 export const PLUS_DESKTOP_DOCS_URL =
@@ -56,10 +66,13 @@ export function getGameVaultPlusNav(isTauri: boolean): {
 
 const ERROR_COPY: Record<string, string> = {
   session_expired:
-    "Your Phalcode session expired. Sign in again to see your subscription.",
+    "Your cached GameVault+ license is still active. Sign in again to refresh it.",
+  offline:
+    "You're offline. Showing your last known GameVault+ subscription.",
   subscription_unavailable:
     "Couldn't reach Phalcode just now. Showing your last known subscription.",
   login_failed: "Sign-in didn't complete. Please try again.",
+  origin_rejected: "This server address was rejected. Please try again.",
   rate_limited: "You just rechecked. Try again in a moment.",
   unavailable: "GameVault+ isn't available on this server right now.",
 };

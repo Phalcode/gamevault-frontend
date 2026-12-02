@@ -68,26 +68,28 @@ GameVault+ button. The page always renders: no server setting or admin toggle
 hides it or switches GameVault+ off. Phalcode login and subscription state
 control which users get the premium features.
 
-Sign-in runs in a separate window and the Phalcode tokens stay server-side
-behind an opaque HttpOnly session cookie. The desktop app keeps its existing
-external GameVault+ link; the web flow is separate.
+Sign-in runs in a separate window against the central Phalcode login broker in
+the Customer Backend. The browser only talks to the GameVault backend's
+same-origin `/api/plus` routes; Phalcode tokens never reach the browser or the
+GameVault server. The desktop app keeps its existing external GameVault+ link;
+the web flow is separate.
 
-The page uses the same-origin service in [`server/`](server/README.md). If that
-service is missing or misconfigured, sign-in fails, but the tab is not hidden or
-disabled. There is no supported server-side switch to turn GameVault+ off.
+The GameVault+ backend module ships with the GameVault server. There is no
+separate service, no `.env` and no server configuration. A valid subscription
+is cached on the server (encrypted HttpOnly cookie plus a key persisted in the
+database), so it keeps working while the server is offline and across restarts,
+like the desktop app's local licence.
 
-Local development with the included fake identity provider:
+Local development:
 
 ```bash
-pnpm dev:mock-idp   # fake Phalcode sign-in on 127.0.0.1:4010
-pnpm dev:plus       # GameVault+ service on 127.0.0.1:3001
-pnpm dev            # web app on http://localhost:5173
+# GameVault backend on http://127.0.0.1:8080 with the plus module
+pnpm dev            # web app on http://localhost:5173, proxies /api/plus
 ```
 
-Copy [`.env.plus.example`](.env.plus.example) to `.env.plus` first. The mock
-values are listed in [`server/README.md`](server/README.md). Real sign-in needs
-a registered Keycloak web client; the desktop `gamevault-app` client cannot be
-reused because its only redirect URI is the desktop loopback address.
+The broker URL is a Phalcode constant. For local/offline work against a test
+broker, the backend accepts a non-production `GAMEVAULT_PLUS_BROKER_URL`
+override; operators never need to set it.
 
 ## Desktop Auto-Updates
 

@@ -8,7 +8,7 @@
  */
 
 import { fetchPlusState } from "./api";
-import { PLUS_AUTH_START_URL } from "./config";
+import { plusAuthStartUrl } from "./config";
 import type { PlusState } from "./types";
 
 export type PlusPopupResult =
@@ -62,7 +62,7 @@ function popupFeatures(): string {
 }
 
 export function openPlusLoginPopup({
-  url = PLUS_AUTH_START_URL,
+  url = plusAuthStartUrl(),
   pollMs = POLL_MS,
   timeoutMs = TIMEOUT_MS,
   sessionCheck = () => fetchPlusState(),
