@@ -115,11 +115,17 @@ describe("plus api", () => {
     expect((init.headers as Record<string, string>)["X-GV-Plus"]).toBe("1");
   });
 
-  it("posts logout and returns the state", async () => {
-    const fetchMock = vi.fn(async () => jsonResponse(state));
+  it("posts logout and returns the state plus the end-session URL", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        state,
+        logoutUrl: "https://auth.example/realms/test/protocol/openid-connect/logout",
+      }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const result = await logoutPlus();
-    expect(result).toEqual(state);
+    expect(result.state).toEqual(state);
+    expect(result.logoutUrl).toContain("/protocol/openid-connect/logout");
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/plus/logout",
       expect.anything(),

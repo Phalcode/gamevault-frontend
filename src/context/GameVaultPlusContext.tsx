@@ -28,6 +28,7 @@ import {
   recheckPlusState,
 } from "@/lib/plus/api";
 import { openPlusLoginPopup } from "@/lib/plus/authPopup";
+import { navigateTo } from "@/lib/plus/navigation";
 import {
   UNAVAILABLE_PLUS_STATE,
   plusAuthStartUrl,
@@ -146,6 +147,8 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
     if (!plus) return;
     if (plus === "connected") {
       setNotice("Connected to Phalcode.");
+    } else if (plus === "logged_out") {
+      setNotice("Logged out of Phalcode.");
     } else if (plus === "cancelled") {
       setNotice(
         "Sign-in was cancelled. You can try again whenever you're ready.",
@@ -203,10 +206,10 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     if (isDesktop || busyRef.current) return;
     const confirmed = await showAlert({
-      title: "Disconnect GameVault+ from this server?",
+      title: "Log out of Phalcode?",
       description:
-        "This only disconnects GameVault+ on this server. Your Phalcode account and subscription stay active, so you can connect again at any time.",
-      affirmativeText: "Disconnect",
+        "This signs you out of your Phalcode account and removes GameVault+ access on this server. You can sign in again at any time.",
+      affirmativeText: "Log out",
       negativeText: "Cancel",
       tone: "warning",
     });
@@ -217,20 +220,26 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
     setActionError(null);
     setNotice(null);
     try {
-      const next = await logoutPlus();
+      const result = await logoutPlus();
       if (!mountedRef.current) return;
-      setState(next);
-      setNotice("GameVault+ disconnected from this server.");
+      setState(result.state);
       trackEvent("gamevault_plus_logout");
+      if (result.logoutUrl) {
+        navigateTo(result.logoutUrl);
+        return;
+      }
+      setActionError(
+        "GameVault+ was disconnected, but the Phalcode session could not be ended. Try again.",
+      );
     } catch (error) {
       if (!mountedRef.current) return;
       if (error instanceof PlusApiError) {
         if (error.status === 401) await load({ silent: true });
-        setActionError(plusErrorCopy(error.code) ?? "Couldn't disconnect GameVault+.");
+        setActionError(plusErrorCopy(error.code) ?? "Couldn't log out of Phalcode.");
       } else if (error instanceof PlusUnavailableError) {
         setActionError("GameVault+ isn't available on this deployment.");
       } else {
-        setActionError("Couldn't disconnect GameVault+. Please try again.");
+        setActionError("Couldn't log out of Phalcode. Please try again.");
       }
     } finally {
       busyRef.current = null;

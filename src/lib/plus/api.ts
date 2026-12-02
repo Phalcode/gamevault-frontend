@@ -6,7 +6,7 @@
  */
 
 import { PLUS_API_BASE } from "./config";
-import type { PlusState } from "./types";
+import type { PlusLogoutResponse, PlusState } from "./types";
 
 export class PlusUnavailableError extends Error {
   constructor() {
@@ -80,10 +80,10 @@ function requestSignal(signal?: AbortSignal): AbortSignal {
   return signal;
 }
 
-async function readStateResponse(
+async function readJsonResponse(
   path: string,
   init: RequestInit = {},
-): Promise<PlusState> {
+): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(`${PLUS_API_BASE}${path}`, {
@@ -125,6 +125,14 @@ async function readStateResponse(
     );
   }
 
+  return data;
+}
+
+async function readStateResponse(
+  path: string,
+  init: RequestInit = {},
+): Promise<PlusState> {
+  const data = await readJsonResponse(path, init);
   if (!isPlusState(data)) throw new PlusUnavailableError();
   return data;
 }
@@ -144,6 +152,17 @@ export function recheckPlusState(): Promise<PlusState> {
   return postState("/recheck");
 }
 
-export function logoutPlus(): Promise<PlusState> {
-  return postState("/logout");
+export async function logoutPlus(): Promise<PlusLogoutResponse> {
+  const data = await readJsonResponse("/logout", {
+    method: "POST",
+    headers: { "X-GV-Plus": "1" },
+  });
+  if (
+    !isRecord(data) ||
+    !isPlusState(data.state) ||
+    !(data.logoutUrl === null || typeof data.logoutUrl === "string")
+  ) {
+    throw new PlusUnavailableError();
+  }
+  return { state: data.state, logoutUrl: data.logoutUrl };
 }

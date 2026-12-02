@@ -89,7 +89,7 @@ export function AccountSection({
           {linked ? (
             <Button
               type="button"
-              color="red"
+              color="red-soft"
               onClick={() => void onLogout()}
               disabled={disabled}
             >
@@ -97,7 +97,7 @@ export function AccountSection({
                 className="size-4"
                 aria-hidden="true"
               />
-              {busy === "logout" ? "Disconnecting…" : "Disconnect"}
+              {busy === "logout" ? "Logging out…" : "Logout"}
             </Button>
           ) : (
             <Button

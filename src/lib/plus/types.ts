@@ -25,3 +25,12 @@ export interface PlusState {
 }
 
 export type PlusBusyAction = "login" | "logout" | "recheck" | null;
+
+/**
+ * Logout clears the local server link and, when available, carries the
+ * Keycloak end-session URL the browser must follow to end the SSO session.
+ */
+export interface PlusLogoutResponse {
+  state: PlusState;
+  logoutUrl: string | null;
+}

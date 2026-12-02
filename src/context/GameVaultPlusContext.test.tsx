@@ -11,6 +11,7 @@ import type { PlusState } from "@/lib/plus/types";
 const mocks = vi.hoisted(() => ({
   showAlert: vi.fn(async () => true),
   trackEvent: vi.fn(),
+  navigateTo: vi.fn(),
 }));
 
 vi.mock("@/context/AlertDialogContext", () => ({
@@ -19,6 +20,10 @@ vi.mock("@/context/AlertDialogContext", () => ({
 
 vi.mock("@/utils/analytics", () => ({
   trackEvent: mocks.trackEvent,
+}));
+
+vi.mock("@/lib/plus/navigation", () => ({
+  navigateTo: mocks.navigateTo,
 }));
 
 const signedOut: PlusState = {
@@ -116,6 +121,7 @@ afterEach(() => {
   mocks.showAlert.mockClear();
   mocks.showAlert.mockResolvedValue(true);
   mocks.trackEvent.mockClear();
+  mocks.navigateTo.mockClear();
   localStorage.clear();
 });
 
@@ -240,7 +246,12 @@ describe("GameVaultPlusProvider", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.endsWith("/logout")) return json(signedOut);
+        if (url.endsWith("/logout")) {
+          return json({
+            state: signedOut,
+            logoutUrl: "https://auth.example/logout",
+          });
+        }
         return json(linked);
       }),
     );
@@ -253,19 +264,32 @@ describe("GameVaultPlusProvider", () => {
     await waitFor(() => expect(mocks.showAlert).toHaveBeenCalled());
     expect(mocks.showAlert).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: "Disconnect GameVault+ from this server?",
+        title: "Log out of Phalcode?",
         description: expect.stringContaining(
-          "Your Phalcode account and subscription stay active",
+          "signs you out of your Phalcode account",
         ),
-        affirmativeText: "Disconnect",
+        affirmativeText: "Log out",
         negativeText: "Cancel",
       }),
     );
     await waitFor(() =>
-      expect(screen.getByTestId("linked").textContent).toBe("false"),
+      expect(mocks.navigateTo).toHaveBeenCalledWith(
+        "https://auth.example/logout",
+      ),
     );
-    expect(screen.getByTestId("notice").textContent).toBe(
-      "GameVault+ disconnected from this server.",
+    expect(screen.getByTestId("linked").textContent).toBe("false");
+  });
+
+  it("consumes the logged_out query parameter", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(signedOut)),
+    );
+    renderProvider("/gamevault-plus?plus=logged_out");
+    await waitFor(() =>
+      expect(screen.getByTestId("notice").textContent).toBe(
+        "Logged out of Phalcode.",
+      ),
     );
   });
 
