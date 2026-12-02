@@ -38,7 +38,7 @@ const POPUP_WIDTH = 520;
 const POPUP_HEIGHT = 720;
 const POLL_MS = 2_000;
 const TIMEOUT_MS = 10 * 60 * 1000;
-const CLOSED_GRACE_MS = 15_000;
+const CLOSED_GRACE_MS = 60_000;
 const AUTH_CHANNEL = "gamevault-plus-auth";
 const AUTH_STORAGE_KEY = "gamevault-plus-auth";
 
