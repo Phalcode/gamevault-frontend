@@ -14,11 +14,16 @@ export const PLUS_PAGE_PATH = "/gamevault-plus";
 /**
  * The GameVault backend needs the browser's origin to return the popup to the
  * right place. It validates the value against the request host, so passing it
- * is not an open redirect.
+ * is not an open redirect. Popup mode tells the handoff page to close itself
+ * instead of navigating the popup to the app.
  */
-export function plusAuthStartUrl(): string {
+export function plusAuthStartUrl(
+  options: { popup?: boolean } = {},
+): string {
   if (typeof window === "undefined") return PLUS_AUTH_START_URL;
-  return `${PLUS_AUTH_START_URL}?origin=${encodeURIComponent(window.location.origin)}`;
+  const params = new URLSearchParams({ origin: window.location.origin });
+  if (options.popup) params.set("popup", "1");
+  return `${PLUS_AUTH_START_URL}?${params.toString()}`;
 }
 
 export const PLUS_LEARN_MORE_URL =
