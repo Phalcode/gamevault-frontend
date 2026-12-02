@@ -87,9 +87,9 @@ Local development:
 pnpm dev            # web app on http://localhost:5173, proxies /api/plus
 ```
 
-The broker URL is a Phalcode constant. For local/offline work against a test
-broker, the backend accepts a non-production `GAMEVAULT_PLUS_BROKER_URL`
-override; operators never need to set it.
+The broker URL is a Phalcode constant. For local work or an internal test
+deployment against the test broker, the backend accepts an optional
+`GAMEVAULT_PLUS_BROKER_URL` override; operators never need to set it.
 
 ## Desktop Auto-Updates
 
