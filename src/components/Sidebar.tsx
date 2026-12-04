@@ -43,7 +43,7 @@ import { useNews } from "../hooks/useNews";
 import { UserEditorModal } from "./admin/UserEditorModal";
 import { NewsDialog } from "./news/NewsDialog";
 import { maskUser, useStreamerMode } from "@/utils/streamerMode";
-import { PLUS_PAGE_PATH, getGameVaultPlusNav } from "@/lib/plus/config";
+import { PLUS_PAGE_PATH } from "@/lib/plus/config";
 
 export function Sidebar() {
   const { user, logout } = useAuth();
@@ -78,7 +78,6 @@ export function Sidebar() {
   const roleVal = user?.role;
   const isAdmin = Number(roleVal) >= Number(GamevaultUserRoleEnum._3);
   const isTauri = isTauriApp();
-  const plusNav = getGameVaultPlusNav(isTauri);
   const { isOnline } = useOnlineStatus();
   const isCurrentPath = (path: string) => {
     if (path === "/library") {
@@ -210,9 +209,8 @@ export function Sidebar() {
               </SidebarLabel>
             </SidebarItem>
             <SidebarItem
-              href={plusNav.href}
-              target={plusNav.external ? "_blank" : undefined}
-              current={!plusNav.external && isCurrentPath(PLUS_PAGE_PATH)}
+              href={PLUS_PAGE_PATH}
+              current={isCurrentPath(PLUS_PAGE_PATH)}
               data-analytics-id="nav.gamevault-plus"
             >
               <RocketLaunchIcon />

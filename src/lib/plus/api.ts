@@ -1,11 +1,15 @@
 /**
  * GameVault+ API client.
  *
- * Same-origin only. The browser never sees a token; it sends an opaque
- * HttpOnly session cookie automatically and parses a token-free state object.
+ * The browser talks to the same-origin BFF and never sees a token: it sends an
+ * opaque HttpOnly session cookie automatically and parses a token-free state
+ * object. The desktop app cannot use that cookie, so there the request runs
+ * through the native client (see `./desktop`) which keeps the session itself.
  */
 
+import { isTauriDesktop } from "@/utils/tauri";
 import { PLUS_API_BASE } from "./config";
+import { requestPlus } from "./desktop";
 import type { PlusLogoutResponse, PlusState } from "./types";
 
 export class PlusUnavailableError extends Error {
@@ -38,6 +42,22 @@ export class PlusApiError extends Error {
     this.code = code;
     this.retryAfterMs = retryAfterMs;
   }
+}
+
+/** Routes the UI needs. The native client only accepts these. */
+type PlusPath = "/session" | "/recheck" | "/logout";
+type PlusMethod = "GET" | "POST";
+
+export interface PlusRequestOptions {
+  signal?: AbortSignal;
+  /** GameVault server base URL. Only used by the desktop client. */
+  serverUrl?: string;
+}
+
+interface RawPlusResponse {
+  status: number;
+  contentType: string;
+  body: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,43 +100,86 @@ function requestSignal(signal?: AbortSignal): AbortSignal {
   return signal;
 }
 
-async function readJsonResponse(
-  path: string,
-  init: RequestInit = {},
-): Promise<unknown> {
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+async function browserRequest(
+  path: PlusPath,
+  method: PlusMethod,
+  options: PlusRequestOptions,
+): Promise<RawPlusResponse> {
   let response: Response;
   try {
     response = await fetch(`${PLUS_API_BASE}${path}`, {
-      ...init,
+      method,
       credentials: "same-origin",
       cache: "no-store",
-      signal: requestSignal(init.signal ?? undefined),
+      signal: requestSignal(options.signal),
       headers: {
         Accept: "application/json",
-        ...(init.headers ?? {}),
+        ...(method === "POST" ? { "X-GV-Plus": "1" } : {}),
       },
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError")
-      throw error;
+    if (isAbortError(error)) throw error;
     throw new PlusNetworkError();
   }
 
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) {
-    // A static deployment without the BFF answers with the SPA fallback or a
-    // proxy error page. Treat anything non-JSON as "not available here".
+  try {
+    return {
+      status: response.status,
+      contentType: response.headers.get("content-type") ?? "",
+      body: await response.text(),
+    };
+  } catch (error) {
+    if (isAbortError(error)) throw error;
+    throw new PlusNetworkError();
+  }
+}
+
+async function desktopRequest(
+  path: PlusPath,
+  method: PlusMethod,
+  options: PlusRequestOptions,
+): Promise<RawPlusResponse> {
+  if (options.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+  if (!options.serverUrl) throw new PlusUnavailableError();
+  try {
+    return await requestPlus(options.serverUrl, method, path);
+  } catch (error) {
+    if (isAbortError(error)) throw error;
+    throw new PlusNetworkError();
+  }
+}
+
+/**
+ * A static deployment without the BFF answers with the SPA fallback or a proxy
+ * error page. Anything non-JSON means "not available here".
+ */
+async function readJsonResponse(
+  path: PlusPath,
+  method: PlusMethod,
+  options: PlusRequestOptions = {},
+): Promise<unknown> {
+  const response = isTauriDesktop()
+    ? await desktopRequest(path, method, options)
+    : await browserRequest(path, method, options);
+
+  if (!response.contentType.includes("application/json")) {
     throw new PlusUnavailableError();
   }
 
-  let data: unknown = null;
+  let data: unknown;
   try {
-    data = await response.json();
+    data = JSON.parse(response.body);
   } catch {
     throw new PlusUnavailableError();
   }
 
-  if (!response.ok) {
+  if (response.status < 200 || response.status >= 300) {
     const record = isRecord(data) ? data : {};
     throw new PlusApiError(
       response.status,
@@ -129,34 +192,31 @@ async function readJsonResponse(
 }
 
 async function readStateResponse(
-  path: string,
-  init: RequestInit = {},
+  path: PlusPath,
+  method: PlusMethod,
+  options: PlusRequestOptions,
 ): Promise<PlusState> {
-  const data = await readJsonResponse(path, init);
+  const data = await readJsonResponse(path, method, options);
   if (!isPlusState(data)) throw new PlusUnavailableError();
   return data;
 }
 
-export function fetchPlusState(signal?: AbortSignal): Promise<PlusState> {
-  return readStateResponse("/session", { method: "GET", signal });
+export function fetchPlusState(
+  options: PlusRequestOptions = {},
+): Promise<PlusState> {
+  return readStateResponse("/session", "GET", options);
 }
 
-function postState(path: string): Promise<PlusState> {
-  return readStateResponse(path, {
-    method: "POST",
-    headers: { "X-GV-Plus": "1" },
-  });
+export function recheckPlusState(
+  options: PlusRequestOptions = {},
+): Promise<PlusState> {
+  return readStateResponse("/recheck", "POST", options);
 }
 
-export function recheckPlusState(): Promise<PlusState> {
-  return postState("/recheck");
-}
-
-export async function logoutPlus(): Promise<PlusLogoutResponse> {
-  const data = await readJsonResponse("/logout", {
-    method: "POST",
-    headers: { "X-GV-Plus": "1" },
-  });
+export async function logoutPlus(
+  options: PlusRequestOptions = {},
+): Promise<PlusLogoutResponse> {
+  const data = await readJsonResponse("/logout", "POST", options);
   if (
     !isRecord(data) ||
     !isPlusState(data.state) ||

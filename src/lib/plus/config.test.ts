@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  PLUS_PAGE_PATH,
-  getGameVaultPlusNav,
-  isActiveSubscription,
-  plusErrorCopy,
-} from "@/lib/plus/config";
+import { isActiveSubscription, plusErrorCopy } from "@/lib/plus/config";
 import type { PlusState } from "@/lib/plus/types";
 
 const baseState: PlusState = {
@@ -28,16 +23,6 @@ const baseState: PlusState = {
 };
 
 describe("plus config", () => {
-  it("uses the in-app route on the web and the external link in Tauri", () => {
-    expect(getGameVaultPlusNav(false)).toEqual({
-      href: PLUS_PAGE_PATH,
-      external: false,
-    });
-    const tauri = getGameVaultPlusNav(true);
-    expect(tauri.external).toBe(true);
-    expect(tauri.href).toMatch(/^https:\/\//);
-  });
-
   it("requires available, linked and entitled for active features", () => {
     expect(isActiveSubscription(baseState)).toBe(true);
     expect(isActiveSubscription({ ...baseState, linked: false })).toBe(false);

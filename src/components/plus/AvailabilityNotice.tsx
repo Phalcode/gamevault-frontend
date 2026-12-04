@@ -20,13 +20,13 @@ const REASONS: Record<
   unsupported_deployment: {
     title: "GameVault+ isn't available on this deployment",
     description:
-      "This web deployment does not include the GameVault+ service. Ask the server operator to enable it.",
+      "This server deployment does not include the GameVault+ service. Ask the server operator to enable it.",
     icon: WrenchScrewdriverIcon,
   },
-  desktop: {
-    title: "GameVault+ sign-in is available in the web app",
+  no_server: {
+    title: "GameVault+ sign-in needs a connection to your server",
     description:
-      "The desktop app keeps its native GameVault+ entry. Open this page in a browser to link your Phalcode account there.",
+      "Connect to your GameVault server first, then link your Phalcode account here.",
     icon: SignalSlashIcon,
   },
   unreachable: {
@@ -65,7 +65,7 @@ export function AvailabilityNotice({
             {meta.description}
           </StatusLine>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {onRetry && reason !== "desktop" && (
+            {onRetry && (
               <Button type="button" outline onClick={onRetry} disabled={busy}>
                 <ArrowPathIcon className="size-4" aria-hidden="true" />
                 Try again

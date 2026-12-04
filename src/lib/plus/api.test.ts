@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchPlusState,
@@ -8,6 +9,12 @@ import {
   PlusUnavailableError,
   recheckPlusState,
 } from "@/lib/plus/api";
+
+const desktop = vi.hoisted(() => ({ requestPlus: vi.fn() }));
+
+vi.mock("@/lib/plus/desktop", () => ({
+  requestPlus: desktop.requestPlus,
+}));
 
 const state = {
   available: true,
@@ -51,7 +58,13 @@ function jsonResponse(
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  desktop.requestPlus.mockReset();
+  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
 });
+
+function enterDesktop() {
+  (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+}
 
 describe("plus api", () => {
   it("accepts a valid token-free state", async () => {
@@ -151,5 +164,42 @@ describe("plus api", () => {
       code: "session_expired",
     });
     await expect(fetchPlusState()).rejects.toBeInstanceOf(PlusApiError);
+  });
+
+  it("uses the native client in the desktop app", async () => {
+    enterDesktop();
+    desktop.requestPlus.mockResolvedValue({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(state),
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchPlusState({ serverUrl: "https://server.test" });
+
+    expect(result).toEqual(state);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(desktop.requestPlus).toHaveBeenCalledWith(
+      "https://server.test",
+      "GET",
+      "/session",
+    );
+  });
+
+  it("maps a native client failure to a network error", async () => {
+    enterDesktop();
+    desktop.requestPlus.mockRejectedValue("Could not reach the server");
+
+    await expect(
+      fetchPlusState({ serverUrl: "https://server.test" }),
+    ).rejects.toBeInstanceOf(PlusNetworkError);
+  });
+
+  it("requires a server URL for the native client", async () => {
+    enterDesktop();
+
+    await expect(fetchPlusState()).rejects.toBeInstanceOf(PlusUnavailableError);
+    expect(desktop.requestPlus).not.toHaveBeenCalled();
   });
 });

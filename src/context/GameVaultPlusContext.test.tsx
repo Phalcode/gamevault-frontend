@@ -12,10 +12,17 @@ const mocks = vi.hoisted(() => ({
   showAlert: vi.fn(async () => true),
   trackEvent: vi.fn(),
   navigateTo: vi.fn(),
+  requestPlus: vi.fn(),
+  loginPlus: vi.fn(),
+  endPlusSession: vi.fn(async () => {}),
 }));
 
 vi.mock("@/context/AlertDialogContext", () => ({
   useAlertDialog: () => ({ showAlert: mocks.showAlert }),
+}));
+
+vi.mock("@/context/AuthContext", () => ({
+  useAuth: () => ({ serverUrl: "https://server.test" }),
 }));
 
 vi.mock("@/utils/analytics", () => ({
@@ -24,6 +31,12 @@ vi.mock("@/utils/analytics", () => ({
 
 vi.mock("@/lib/plus/navigation", () => ({
   navigateTo: mocks.navigateTo,
+}));
+
+vi.mock("@/lib/plus/desktop", () => ({
+  requestPlus: mocks.requestPlus,
+  loginPlus: mocks.loginPlus,
+  endPlusSession: mocks.endPlusSession,
 }));
 
 const signedOut: PlusState = {
@@ -122,8 +135,16 @@ afterEach(() => {
   mocks.showAlert.mockResolvedValue(true);
   mocks.trackEvent.mockClear();
   mocks.navigateTo.mockClear();
+  mocks.requestPlus.mockReset();
+  mocks.loginPlus.mockReset();
+  mocks.endPlusSession.mockClear();
+  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
   localStorage.clear();
 });
+
+function enterDesktop() {
+  (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+}
 
 describe("GameVaultPlusProvider", () => {
   it("loads the state and shows signed out", async () => {
@@ -334,15 +355,108 @@ describe("GameVaultPlusProvider", () => {
     );
   });
 
-  it("does not call the service in the desktop build", async () => {
-    localStorage.setItem("gv_debug_tauri_mode", "true");
+  it("loads the state through the native client in the desktop app", async () => {
+    enterDesktop();
+    mocks.requestPlus.mockResolvedValue({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(linked),
+    });
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
+
     renderProvider();
+
     await waitFor(() =>
-      expect(screen.getByTestId("reason").textContent).toBe("desktop"),
+      expect(screen.getByTestId("linked").textContent).toBe("true"),
     );
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.requestPlus).toHaveBeenCalledWith(
+      "https://server.test",
+      "GET",
+      "/session",
+    );
+  });
+
+  it("signs in through the native client in the desktop app", async () => {
+    enterDesktop();
+    let sessionCalls = 0;
+    mocks.requestPlus.mockImplementation(async () => {
+      sessionCalls += 1;
+      return {
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(sessionCalls === 1 ? signedOut : linked),
+      };
+    });
+    mocks.loginPlus.mockResolvedValue({ status: "success", reason: null });
+
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("linked").textContent).toBe("false"),
+    );
+
+    fireEvent.click(screen.getByText("login"));
+    await waitFor(() =>
+      expect(mocks.loginPlus).toHaveBeenCalledWith("https://server.test"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("linked").textContent).toBe("true"),
+    );
+    expect(screen.getByTestId("notice").textContent).toBe(
+      "Connected to Phalcode.",
+    );
+  });
+
+  it("keeps the licence after a cancelled native sign-in", async () => {
+    enterDesktop();
+    mocks.requestPlus.mockResolvedValue({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(signedOut),
+    });
+    mocks.loginPlus.mockResolvedValue({ status: "cancelled", reason: null });
+
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("available").textContent).toBe("true"),
+    );
+
+    fireEvent.click(screen.getByText("login"));
+    await waitFor(() =>
+      expect(screen.getByTestId("notice").textContent).toContain(
+        "Sign-in was cancelled",
+      ),
+    );
+    expect(screen.getByTestId("linked").textContent).toBe("false");
+  });
+
+  it("ends the Phalcode session in the desktop app after logout", async () => {
+    enterDesktop();
+    mocks.requestPlus.mockImplementation(async (_server, method, path) => ({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        path === "/logout"
+          ? { state: signedOut, logoutUrl: "https://auth.example/logout" }
+          : linked,
+      ),
+    }));
+
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("linked").textContent).toBe("true"),
+    );
+
+    fireEvent.click(screen.getByText("logout"));
+    await waitFor(() =>
+      expect(mocks.endPlusSession).toHaveBeenCalledWith(
+        "https://server.test",
+        "https://auth.example/logout",
+      ),
+    );
+    expect(mocks.navigateTo).not.toHaveBeenCalled();
+    expect(screen.getByTestId("linked").textContent).toBe("false");
   });
 });
 

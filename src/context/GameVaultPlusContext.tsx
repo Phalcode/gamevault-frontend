@@ -1,8 +1,9 @@
 /**
  * Single source of truth for the GameVault+ tab.
  *
- * The provider talks only to the same-origin BFF. It never stores or reads a
- * token; the HttpOnly session cookie is handled by the browser.
+ * The provider talks to the server's GameVault+ BFF. It never stores or reads a
+ * token: in the web app the browser sends the HttpOnly session cookie, in the
+ * desktop app the native client keeps the session and sends the requests.
  */
 
 import {
@@ -17,8 +18,9 @@ import {
 } from "react";
 import { useSearchParams } from "react-router";
 import { useAlertDialog } from "@/context/AlertDialogContext";
+import { useAuth } from "@/context/AuthContext";
 import { trackEvent } from "@/utils/analytics";
-import { isTauriApp } from "@/utils/tauri";
+import { isTauriDesktop } from "@/utils/tauri";
 import {
   fetchPlusState,
   logoutPlus,
@@ -28,6 +30,7 @@ import {
   recheckPlusState,
 } from "@/lib/plus/api";
 import { openPlusLoginPopup } from "@/lib/plus/authPopup";
+import { endPlusSession, loginPlus } from "@/lib/plus/desktop";
 import { navigateTo } from "@/lib/plus/navigation";
 import {
   UNAVAILABLE_PLUS_STATE,
@@ -59,21 +62,25 @@ function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
-function desktopState(): PlusState {
-  return { ...UNAVAILABLE_PLUS_STATE, unavailableReason: "desktop" };
-}
-
 function unreachableState(): PlusState {
   return { ...UNAVAILABLE_PLUS_STATE, unavailableReason: "unreachable" };
 }
 
+function noServerState(): PlusState {
+  return { ...UNAVAILABLE_PLUS_STATE, unavailableReason: "no_server" };
+}
+
 export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
   const { showAlert } = useAlertDialog();
-  const isDesktop = isTauriApp();
+  const { serverUrl } = useAuth();
+  const isDesktop = isTauriDesktop();
+  // The desktop app reaches the server through its native client, which needs
+  // a connected server. The web app always talks to its own origin.
+  const desktopReady = !isDesktop || Boolean(serverUrl);
   const [state, setState] = useState<PlusState>(() =>
-    isDesktop ? desktopState() : UNAVAILABLE_PLUS_STATE,
+    desktopReady ? UNAVAILABLE_PLUS_STATE : noServerState(),
   );
-  const [loading, setLoading] = useState(!isDesktop);
+  const [loading, setLoading] = useState(desktopReady);
   const [busy, setBusy] = useState<PlusBusyAction>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -94,10 +101,12 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
       signal,
       silent = false,
     }: { signal?: AbortSignal; silent?: boolean } = {}) => {
-      if (isDesktop) return;
+      // The desktop client needs a server to talk to; the page stays in its
+      // "connect first" state until the app bootstrapped one.
+      if (isDesktop && !serverUrl) return;
       if (!silent) setLoading(true);
       try {
-        const next = await fetchPlusState(signal);
+        const next = await fetchPlusState({ signal, serverUrl });
         if (!mountedRef.current || signal?.aborted) return;
         setState(next);
         setActionError(null);
@@ -129,18 +138,18 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
         if (!silent && mountedRef.current) setLoading(false);
       }
     },
-    [isDesktop],
+    [isDesktop, serverUrl],
   );
 
   useEffect(() => {
-    if (isDesktop) {
+    if (isDesktop && !serverUrl) {
       setLoading(false);
       return;
     }
     const controller = new AbortController();
     void load({ signal: controller.signal });
     return () => controller.abort();
-  }, [isDesktop, load]);
+  }, [isDesktop, serverUrl, load]);
 
   useEffect(() => {
     const plus = searchParams.get("plus");
@@ -166,7 +175,11 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const login = useCallback(async () => {
-    if (isDesktop || busyRef.current) return;
+    if (busyRef.current) return;
+    if (isDesktop && !serverUrl) {
+      setActionError("Connect to your GameVault server before signing in.");
+      return;
+    }
     busyRef.current = "login";
     setBusy("login");
     setActionError(null);
@@ -174,6 +187,27 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
     setPopupBlocked(false);
     trackEvent("gamevault_plus_login_started");
     try {
+      if (isDesktop) {
+        const result = await loginPlus(serverUrl);
+        if (!mountedRef.current) return;
+        if (result.status === "success") {
+          trackEvent("gamevault_plus_login_completed");
+          setNotice("Connected to Phalcode.");
+          await load({ silent: true });
+        } else if (result.status === "cancelled") {
+          trackEvent("gamevault_plus_login_cancelled");
+          setNotice(
+            "Sign-in was cancelled. You can try again whenever you're ready.",
+          );
+        } else if (result.status === "timeout") {
+          setActionError("Sign-in timed out. Please try again.");
+        } else {
+          trackEvent("gamevault_plus_login_failed");
+          setActionError("Sign-in didn't complete. Please try again.");
+        }
+        return;
+      }
+
       const result = await openPlusLoginPopup();
       if (!mountedRef.current) return;
       if (result.status === "success") {
@@ -201,10 +235,10 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
       busyRef.current = null;
       if (mountedRef.current) setBusy(null);
     }
-  }, [isDesktop, load]);
+  }, [isDesktop, load, serverUrl]);
 
   const logout = useCallback(async () => {
-    if (isDesktop || busyRef.current) return;
+    if (busyRef.current) return;
     const confirmed = await showAlert({
       title: "Log out of Phalcode?",
       description:
@@ -220,12 +254,24 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
     setActionError(null);
     setNotice(null);
     try {
-      const result = await logoutPlus();
+      const result = await logoutPlus({
+        serverUrl: isDesktop ? serverUrl : undefined,
+      });
       if (!mountedRef.current) return;
       setState(result.state);
       trackEvent("gamevault_plus_logout");
       if (result.logoutUrl) {
-        navigateTo(result.logoutUrl);
+        if (isDesktop) {
+          // The Phalcode sign-on lives in the app's own webview profile, so
+          // the end-session page is followed there instead of taking over the
+          // app window.
+          void endPlusSession(serverUrl, result.logoutUrl).catch(() => {
+            /* the licence is already removed on this server */
+          });
+          setNotice("Logged out of Phalcode.");
+        } else {
+          navigateTo(result.logoutUrl);
+        }
         return;
       }
       setActionError(
@@ -245,16 +291,18 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
       busyRef.current = null;
       if (mountedRef.current) setBusy(null);
     }
-  }, [isDesktop, load, showAlert]);
+  }, [isDesktop, load, serverUrl, showAlert]);
 
   const recheck = useCallback(async () => {
-    if (isDesktop || busyRef.current) return;
+    if (busyRef.current) return;
     busyRef.current = "recheck";
     setBusy("recheck");
     setActionError(null);
     setNotice(null);
     try {
-      const next = await recheckPlusState();
+      const next = await recheckPlusState({
+        serverUrl: isDesktop ? serverUrl : undefined,
+      });
       if (!mountedRef.current) return;
       setState(next);
       if (next.stale) {
@@ -282,7 +330,7 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
       busyRef.current = null;
       if (mountedRef.current) setBusy(null);
     }
-  }, [isDesktop, load]);
+  }, [isDesktop, load, serverUrl]);
 
   const startInThisWindow = useCallback(() => {
     window.location.assign(plusAuthStartUrl());

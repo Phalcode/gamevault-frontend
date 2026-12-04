@@ -26,6 +26,7 @@ mod tray;
 mod umu;
 mod rendering;
 mod frontend_watchdog;
+mod plus;
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -785,6 +786,9 @@ pub fn run() {
       desktop_shortcut::remove_desktop_shortcuts,
       launch_log::clear_launch_logs,
       launch_log::read_launch_log_file,
+      plus::plus_request,
+      plus::plus_login,
+      plus::plus_end_session,
       is_updater_enabled,
       check_for_app_update,
       download_and_install_app_update

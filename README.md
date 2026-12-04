@@ -61,30 +61,43 @@ Uncheck "Remember me" on login if you want the refresh token removed right after
 
 If backend endpoints change, update the paths in `AuthContext` and the admin hook.
 
-## GameVault+ tab (web)
+## GameVault+ tab
 
-The web app has a GameVault+ page at `/gamevault-plus`, opened from the sidebar
-GameVault+ button. The page always renders: no server setting or admin toggle
-hides it or switches GameVault+ off. Phalcode login and subscription state
-control which users get the premium features.
+The web UI and the desktop app have a GameVault+ page at `/gamevault-plus`,
+opened from the sidebar GameVault+ button. The page always renders: no server
+setting or admin toggle hides it or switches GameVault+ off. Phalcode login and
+subscription state control which users get the premium features.
 
-Sign-in runs in a separate window against the central Phalcode login broker in
-the Customer Backend. The browser only talks to the GameVault backend's
-same-origin `/api/plus` routes; Phalcode tokens never reach the browser or the
-GameVault server. The desktop app keeps its existing external GameVault+ link;
-the web flow is separate.
+Sign-in runs against the central Phalcode login broker in the Customer Backend.
+The app only talks to the GameVault backend's same-origin `/api/plus` routes;
+Phalcode tokens never reach the app or the GameVault server. The GameVault+
+backend module ships with the GameVault server. There is no separate service, no
+`.env` and no server configuration. A valid subscription is cached on the server
+(encrypted HttpOnly cookie plus a key persisted in the database), so it keeps
+working while the server is offline and across restarts.
 
-The GameVault+ backend module ships with the GameVault server. There is no
-separate service, no `.env` and no server configuration. A valid subscription
-is cached on the server (encrypted HttpOnly cookie plus a key persisted in the
-database), so it keeps working while the server is offline and across restarts,
-like the desktop app's local licence.
+**Web** – the browser sends the server's HttpOnly session cookie with the
+requests and opens the sign-in in a popup window.
+
+**Desktop (Tauri)** – the webview runs on its own origin (`tauri://localhost`),
+so it can neither send nor read a cookie of the GameVault server, and the server
+rejects state-changing requests from a foreign origin. `src-tauri/src/plus.rs`
+therefore performs the same `/api/plus` requests natively: it keeps the licence
+in its own cookie jar (`gamevault-plus.json` in the app data directory), so the
+state survives app restarts and the cached subscription keeps showing while
+Phalcode cannot be reached. Sign-in still runs in a real window: the Phalcode
+window is cancelled at the server's `/api/plus/handoff` redirect and that
+request is replayed with the desktop's own transaction cookie, so the licence
+lands in the app instead of a browser profile. Logging out follows the Phalcode
+end-session page in a hidden window, which ends the single sign-on the sign-in
+window created.
 
 Local development:
 
 ```bash
 # GameVault backend on http://127.0.0.1:8080 with the plus module
 pnpm dev            # web app on http://localhost:5173, proxies /api/plus
+pnpm tauridev       # desktop app against the same backend
 ```
 
 The broker URL is a Phalcode constant. For local work or an internal test

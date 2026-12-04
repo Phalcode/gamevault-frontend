@@ -55,20 +55,6 @@ export const UNAVAILABLE_PLUS_STATE: PlusState = {
   links: FALLBACK_PLUS_LINKS,
 };
 
-const EXTERNAL_PLUS_URL = "https://gamevau.lt/gamevault-plus";
-
-/**
- * The desktop build keeps the existing external GameVault+ link. Only the web
- * build gets the in-app tab, because the BFF runs on the web app origin.
- */
-export function getGameVaultPlusNav(isTauri: boolean): {
-  href: string;
-  external: boolean;
-} {
-  if (isTauri) return { href: EXTERNAL_PLUS_URL, external: true };
-  return { href: PLUS_PAGE_PATH, external: false };
-}
-
 const ERROR_COPY: Record<string, string> = {
   session_expired:
     "Your cached GameVault+ license is still active. Sign in again to refresh it.",
