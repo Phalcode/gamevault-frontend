@@ -31,7 +31,7 @@ export const PLUS_FEATURES: PlusFeature[] = [
     description:
       "GameVault+ offers seamless integration with Steam through the Steam Sync Integration. When enabled, all your installed games are automatically synced to your Steam Library and appear as Non-Steam Games. Launching these games via Steam will route them through GameVault, ensuring all your custom launch options are preserved.",
     desktopControl:
-      "Sync (You have to restart the steam client to see the changes) and Restore Backup are available in the GameVault desktop app.",
+      "Switch the sync on or off on this card in the GameVault desktop app. Restart Steam after enabling it to see the games.",
   },
   {
     id: "discord",

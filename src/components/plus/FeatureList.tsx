@@ -9,6 +9,7 @@ import { Badge } from "@tw/badge";
 import { isTauriApp } from "@/utils/tauri";
 import { PLUS_FEATURES, type PlusFeatureId } from "@/lib/plus/features";
 import { DiscordPresenceControl } from "./DiscordPresenceControl";
+import { SteamShortcutsControl } from "./SteamShortcutsControl";
 import { PlusSection, SectionHeading } from "./SectionHeading";
 import { StatusLine } from "./StatusLine";
 
@@ -26,9 +27,9 @@ export function FeatureList({ enabled }: { enabled: boolean }) {
     <PlusSection>
       <SectionHeading icon={RocketLaunchIcon} title="Features">
         <p className="mt-1 max-w-2xl text-sm leading-6 text-gv-muted">
-          GameVault+ integrates with the tools you already use. Discord Presence
-          is switched on or off right here in the desktop app; the other
-          integrations are configured there as well.
+          GameVault+ integrates with the tools you already use. The Steam and
+          Discord syncs are switched on or off right here in the desktop app;
+          the other integrations are configured there as well.
         </p>
       </SectionHeading>
 
@@ -80,13 +81,19 @@ export function FeatureList({ enabled }: { enabled: boolean }) {
                   </p>
                 )}
                 {feature.desktopControl &&
-                  !(feature.id === "discord" && isTauri) && (
+                  !(
+                    (feature.id === "discord" || feature.id === "steam") &&
+                    isTauri
+                  ) && (
                     <p className="mt-1.5 text-xs text-gv-muted">
                       {feature.desktopControl}
                     </p>
                   )}
                 {feature.id === "discord" && (
                   <DiscordPresenceControl entitled={enabled} />
+                )}
+                {feature.id === "steam" && (
+                  <SteamShortcutsControl entitled={enabled} />
                 )}
                 {feature.links && (
                   <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">

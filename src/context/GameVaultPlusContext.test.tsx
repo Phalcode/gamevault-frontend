@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   loginPlus: vi.fn(),
   endPlusSession: vi.fn(async () => {}),
   setDiscordPresenceEntitled: vi.fn(async () => {}),
+  setSteamShortcutsEntitled: vi.fn(async () => {}),
 }));
 
 vi.mock("@/context/AlertDialogContext", () => ({
@@ -42,6 +43,10 @@ vi.mock("@/lib/plus/desktop", () => ({
 
 vi.mock("@/lib/discordPresence", () => ({
   setDiscordPresenceEntitled: mocks.setDiscordPresenceEntitled,
+}));
+
+vi.mock("@/lib/steamShortcuts", () => ({
+  setSteamShortcutsEntitled: mocks.setSteamShortcutsEntitled,
 }));
 
 const signedOut: PlusState = {
@@ -144,6 +149,7 @@ afterEach(() => {
   mocks.loginPlus.mockReset();
   mocks.endPlusSession.mockClear();
   mocks.setDiscordPresenceEntitled.mockClear();
+  mocks.setSteamShortcutsEntitled.mockClear();
   delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
   localStorage.clear();
 });
@@ -492,6 +498,57 @@ describe("GameVaultPlusProvider", () => {
       expect(mocks.setDiscordPresenceEntitled).toHaveBeenCalledWith(false),
     );
     expect(mocks.setDiscordPresenceEntitled).not.toHaveBeenCalledWith(true);
+  });
+
+  it("reports the subscription to the Steam sync", async () => {
+    enterDesktop();
+    mocks.requestPlus.mockResolvedValue({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(linked),
+    });
+
+    renderProvider();
+    await waitFor(() =>
+      expect(mocks.setSteamShortcutsEntitled).toHaveBeenLastCalledWith(true),
+    );
+  });
+
+  it("does not report a pre-load inactive state to the Steam sync", async () => {
+    enterDesktop();
+    let resolvePlus: (value: unknown) => void = () => {};
+    mocks.requestPlus.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePlus = resolve;
+      }),
+    );
+
+    renderProvider();
+    // Before the session request resolves, nothing may be reported: an early
+    // "inactive" would delete the user's Steam shortcuts on every start.
+    expect(mocks.setSteamShortcutsEntitled).not.toHaveBeenCalled();
+
+    resolvePlus({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(linked),
+    });
+    await waitFor(() =>
+      expect(mocks.setSteamShortcutsEntitled).toHaveBeenCalledWith(true),
+    );
+  });
+
+  it("leaves the Steam sync alone on the web build", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(linked)),
+    );
+
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("linked").textContent).toBe("true"),
+    );
+    expect(mocks.setSteamShortcutsEntitled).not.toHaveBeenCalled();
   });
 
   it("leaves the Discord presence alone on the web build", async () => {

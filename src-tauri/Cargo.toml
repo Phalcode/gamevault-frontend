@@ -71,7 +71,7 @@ icns = { version = "0.5", default-features = false, features = ["pngio"] }
 # user's store, so enterprise/internal roots installed for all users would stay
 # unknown to native requests. The `wincrypt` bindings open that store read-only,
 # which an unprivileged process is allowed to do (writing is not).
-winapi = { version = "0.3", features = ["fileapi", "shellapi", "winnt", "winuser", "synchapi", "handleapi", "winbase", "winerror", "processthreadsapi", "sysinfoapi", "wincrypt"] }
+winapi = { version = "0.3", features = ["fileapi", "shellapi", "winnt", "winuser", "synchapi", "handleapi", "winbase", "winerror", "processthreadsapi", "sysinfoapi", "wincrypt", "winreg"] }
 # Taskbar jump list (ICustomDestinationList). winapi does not generate those
 # interfaces, and the `windows` crate is already in the tree via wry, so only
 # the features are added here.

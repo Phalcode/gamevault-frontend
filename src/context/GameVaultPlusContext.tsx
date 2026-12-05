@@ -32,6 +32,7 @@ import {
 import { openPlusLoginPopup } from "@/lib/plus/authPopup";
 import { endPlusSession, loginPlus } from "@/lib/plus/desktop";
 import { setDiscordPresenceEntitled } from "@/lib/discordPresence";
+import { setSteamShortcutsEntitled } from "@/lib/steamShortcuts";
 import { navigateTo } from "@/lib/plus/navigation";
 import {
   UNAVAILABLE_PLUS_STATE,
@@ -153,14 +154,20 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, [isDesktop, serverUrl, load]);
 
-  // The native Discord Rich Presence runs only while the subscription is
-  // active; this is the only place the desktop app learns that.
+  // Native GameVault+ consumers (Discord presence, Steam library sync) run only
+  // while the subscription is active; this is the only place the desktop app
+  // learns that. Waiting for the load avoids reporting a pre-load "inactive"
+  // that would clear the Steam shortcuts on every app start.
   useEffect(() => {
-    if (!isDesktop) return;
-    void setDiscordPresenceEntitled(isActiveSubscription(state)).catch(() => {
+    if (!isDesktop || loading) return;
+    const entitled = isActiveSubscription(state);
+    void Promise.all([
+      setDiscordPresenceEntitled(entitled),
+      setSteamShortcutsEntitled(entitled),
+    ]).catch(() => {
       /* the native side keeps its previous gate; nothing to surface here */
     });
-  }, [isDesktop, state]);
+  }, [isDesktop, loading, state]);
 
   useEffect(() => {
     const plus = searchParams.get("plus");

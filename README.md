@@ -125,6 +125,36 @@ user's Discord profile. It is off by default and is switched on or off on the
   instead of guessed.
 - Nothing leaves the machine and the GameVault server is not involved.
 
+## Steam Library Sync (desktop)
+
+The desktop app can add installed games to the Steam library as **non-Steam
+games**. Steam launches the shortcut, which opens GameVault and starts the game
+through its normal launch path, so custom launch options still apply. It is off
+by default and is switched on or off on the **Steam card of the GameVault+ tab**
+in the desktop app.
+
+- It is a GameVault+ feature. The UI reports the subscription state to the
+  native side (`set_steam_shortcuts_entitled`); the sync only writes while both
+  the switch and the subscription are active, and it removes the GameVault
+  entries when either goes away. Uninstalled games are removed on the next sync.
+- `src-tauri/src/steam_shortcuts.rs` writes Steam's binary `shortcuts.vdf` for
+  the active Steam account (`MostRecent` from `loginusers.vdf`, else the most
+  recently used `userdata` folder). It supports native Steam, Flatpak and Snap
+  on Linux, the default location on macOS, and the Steam install path from the
+  Windows registry.
+- Only entries whose `Exe` is a `gamevault://start?gameid=` link are managed;
+  every other shortcut is preserved byte-for-byte. The first change creates
+  `shortcuts.vdf.backup` next to the file, and writes go through a temporary file
+  so an interrupted write cannot corrupt Steam's list.
+- Covers and backgrounds come from the app's offline image cache and are
+  converted to the PNG files Steam uses for grid artwork. Games without cached
+  art still get a shortcut; the artwork is filled in on a later sync.
+- Only installations owned by the current server are synced, because the
+  shortcut carries a game id and nothing else.
+- Steam reads the shortcut list at startup: **restart Steam after enabling the
+  sync** to see the games. Like GameVault 1, changes written while Steam is
+  running can be overwritten when Steam rewrites its config.
+
 ## Desktop Auto-Updates
 
 The desktop app (Tauri) updates itself from GitHub Releases.

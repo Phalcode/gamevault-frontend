@@ -20,6 +20,22 @@ const mocks = vi.hoisted(() => ({
     setDiscordPresenceEnabled: vi.fn(async () => {}),
     setDiscordPresenceEntitled: vi.fn(async () => {}),
   },
+  steam: {
+    getSteamShortcutsEnabled: vi.fn(async () => true),
+    getSteamShortcutsStatus: vi.fn(async () => ({
+      available: true,
+      enabled: true,
+      entitled: true,
+      steamRoot: "M:\\Software\\Steam",
+      accountId: "366274580",
+      managed: 3,
+      lastSyncedAt: 1_700_000_000_000,
+      error: null as string | null,
+    })),
+    setSteamShortcutsEnabled: vi.fn(async () => {}),
+    setSteamShortcutsEntitled: vi.fn(async () => {}),
+    syncSteamShortcuts: vi.fn(async () => ({ managed: 3 })),
+  },
 }));
 
 vi.mock("@/context/GameVaultPlusContext", () => ({
@@ -31,6 +47,8 @@ vi.mock("@/utils/analytics", () => ({
 }));
 
 vi.mock("@/lib/discordPresence", () => mocks.discord);
+
+vi.mock("@/lib/steamShortcuts", () => mocks.steam);
 
 const links = {
   account: "https://phalco.de/account",
@@ -95,6 +113,9 @@ afterEach(() => {
   mocks.discord.getDiscordPresenceEnabled.mockClear();
   mocks.discord.setDiscordPresenceEnabled.mockClear();
   mocks.discord.getDiscordPresenceStatus.mockClear();
+  mocks.steam.getSteamShortcutsEnabled.mockClear();
+  mocks.steam.setSteamShortcutsEnabled.mockClear();
+  mocks.steam.getSteamShortcutsStatus.mockClear();
   vi.restoreAllMocks();
   delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
 });
@@ -282,6 +303,44 @@ describe("GameVaultPlus page", () => {
     renderPage();
     expect(
       screen.queryByRole("switch", { name: /discord rich presence sync/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers the Steam sync switch on the card in the desktop app", async () => {
+    enterDesktop();
+    setValue({ state: linked });
+    renderPage();
+
+    const toggle = await screen.findByRole("switch", {
+      name: /steam library sync/i,
+    });
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(
+      await screen.findByText(/games synced to Steam\. Restart Steam/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(mocks.steam.setSteamShortcutsEnabled).toHaveBeenCalledWith(false),
+    );
+  });
+
+  it("keeps the Steam sync switch locked without an active subscription", async () => {
+    enterDesktop();
+    setValue({ state: signedOut });
+    renderPage();
+
+    const toggle = await screen.findByRole("switch", {
+      name: /steam library sync/i,
+    });
+    await waitFor(() => expect(toggle).toBeDisabled());
+  });
+
+  it("hides the Steam sync switch on the web build", () => {
+    setValue({ state: linked });
+    renderPage();
+    expect(
+      screen.queryByRole("switch", { name: /steam library sync/i }),
     ).not.toBeInTheDocument();
   });
 });

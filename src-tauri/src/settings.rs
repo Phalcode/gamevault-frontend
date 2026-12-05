@@ -81,6 +81,11 @@ pub(crate) struct AppSettings {
   /// reports separately (`discord_presence::set_entitled`).
   #[serde(default)]
   pub discord_presence_enabled: bool,
+  /// Write installed games into Steam's non-Steam games list. Off by default;
+  /// the sync also requires an active GameVault+ subscription, which the UI
+  /// reports separately (`steam_shortcuts::set_steam_shortcuts_entitled`).
+  #[serde(default)]
+  pub steam_shortcuts_enabled: bool,
 }
 
 #[derive(Serialize, Clone)]

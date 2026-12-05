@@ -10,6 +10,7 @@ import { pageVariants } from "@/lib/motion";
 import ProtectedRoute from "../guards/ProtectedRoute";
 import { useGameTimeTracker } from "@/hooks/useGameTimeTracker";
 import { useTrayMenu } from "@/hooks/useTrayMenu";
+import { useSteamShortcutsSync } from "@/hooks/useSteamShortcutsSync";
 
 interface DashboardLayoutProps {
   guarded?: boolean; // optional boolean to toggle guarding, default true
@@ -81,6 +82,9 @@ export default function DashboardLayout({
   // Keeps the native tray menu's recently-played list in sync and serves its
   // "launch game" / "open page" actions.
   useTrayMenu();
+  // Mirrors installed games into Steam's non-Steam games list while the
+  // GameVault+ switch (and subscription) allows it.
+  useSteamShortcutsSync();
 
   // ── Route page cache ───────────────────────────────────────────────────
   //

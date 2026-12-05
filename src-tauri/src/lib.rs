@@ -28,6 +28,7 @@ mod rendering;
 mod frontend_watchdog;
 mod plus;
 mod discord_presence;
+mod steam_shortcuts;
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -794,6 +795,11 @@ pub fn run() {
       discord_presence::set_discord_presence_enabled,
       discord_presence::set_discord_presence_entitled,
       discord_presence::get_discord_presence_status,
+      steam_shortcuts::get_steam_shortcuts_enabled,
+      steam_shortcuts::set_steam_shortcuts_enabled,
+      steam_shortcuts::set_steam_shortcuts_entitled,
+      steam_shortcuts::sync_steam_shortcuts,
+      steam_shortcuts::get_steam_shortcuts_status,
       is_updater_enabled,
       check_for_app_update,
       download_and_install_app_update
