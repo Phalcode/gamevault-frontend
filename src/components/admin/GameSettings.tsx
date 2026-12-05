@@ -70,6 +70,8 @@ interface Props {
   onUninstalled?: () => void;
   /** Show only installation/launch options for an install from another server. */
   installedGameOverride?: InstalledGameOverride;
+  /** Run the normal uninstall flow once an installed game is found. */
+  autoUninstall?: boolean;
 }
 
 // No cool object binding in react, so we manually pick fields for custom metadata. But at least this is type save
@@ -209,6 +211,7 @@ export function GameSettings({
   onGameUpdated,
   onUninstalled,
   installedGameOverride,
+  autoUninstall = false,
 }: Props) {
   const { serverUrl, authFetch, user } = useAuth() as any;
   const { info: serverInfo } = useServerStatus();
@@ -1332,9 +1335,19 @@ export function GameSettings({
     workingGame.title,
   ]);
 
+  // A `gamevault://uninstall` request opens this modal with the flag set. Run
+  // the regular confirmation flow once the installed game was resolved; it
+  // never deletes anything without the usual prompt.
+  const autoUninstallStartedRef = useRef(false);
+  useEffect(() => {
+    if (!autoUninstall || autoUninstallStartedRef.current) return;
+    if (!installedGame) return;
+    autoUninstallStartedRef.current = true;
+    void handleUninstallGame();
+  }, [autoUninstall, handleUninstallGame, installedGame]);
+
   /** Re-fetches the full game so the version list reflects server state. */
-  const refetchGame = useCallback(async (): Promise<GamevaultGame | null> => {
-    if (!serverUrl) return null;
+  const refetchGame = useCallback(async (): Promise<GamevaultGame | null> => {    if (!serverUrl) return null;
     const base = serverUrl.replace(/\/+$/, "");
     const res = await authFetch(`${base}/api/games/${workingGame.id}`, {
       method: "GET",

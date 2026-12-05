@@ -29,6 +29,7 @@ mod frontend_watchdog;
 mod plus;
 mod discord_presence;
 mod steam_shortcuts;
+mod interop;
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -448,6 +449,16 @@ pub fn run() {
     tray::queue(action);
   }
 
+  // Client API launches (CLI verbs and --uridata) are queued for the webview.
+  // A single plain `gamevault://` argument is forwarded by the deep-link
+  // plugin itself and must not be processed twice.
+  let startup_request = interop::parse_args(std::env::args());
+  if let interop::InteropRequest::Link { url, .. } = &startup_request {
+    if interop::is_meaningful_link(url) {
+      interop::queue_link(url.clone());
+    }
+  }
+
   let mut builder = tauri::Builder::default()
     // Must be the first plugin: when a second instance is launched it is
     // killed here and only the existing instance receives this callback,
@@ -455,14 +466,12 @@ pub fn run() {
     .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
       // The second instance was very likely a jump list entry: hand its
       // request to the running app instead of dropping it.
-      for action in tray::actions_from_args(args) {
+      for action in tray::actions_from_args(args.clone()) {
         tray::queue_and_notify(app, action);
       }
-      if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-      }
+      // CLI verbs, --uridata and plain relaunches are handled here; the
+      // window is only raised when the action asks for it.
+      interop::handle_running_instance(app, &args);
     }))
     // Registered after single-instance so a second instance's URL is forwarded
     // to this process (see the plugin's `deep-link` feature).
@@ -498,7 +507,17 @@ pub fn run() {
   }
 
   builder
-    .setup(|app| {
+    .setup(move |app| {
+      // `help` and `version` are answered without the UI; the dialog closes
+      // the app again because the CLI produced no work for it.
+      if matches!(
+        &startup_request,
+        interop::InteropRequest::Help { .. } | interop::InteropRequest::Version
+      ) {
+        interop::show_meta_dialog(app.handle(), startup_request.clone(), true);
+        return Ok(());
+      }
+
       // ── Main window ────────────────────────────────────────────────────
       //
       // The window config has `create: false` so it can be built here with a
@@ -565,6 +584,10 @@ pub fn run() {
       // Serve YouTube embed pages over a loopback HTTP origin so they keep
       // working in packaged builds (tauri-apps/tauri#14422).
       youtube::start_embed_server();
+
+      // Client API named pipe (Windows only, like GameVault 1). Requests and
+      // query answers are bridged to the webview through the interop events.
+      interop::start_pipe_server(app.handle().clone());
 
       // Stronghold: the official Tauri secret-store plugin. It keeps secrets
       // (the auth refresh token) encrypted at rest in a vault that works on
@@ -650,8 +673,17 @@ pub fn run() {
       // the login entry started us *and* the user enabled "start minimized";
       // a manual launch always opens the window.
       if let Some(window) = app.get_webview_window("main") {
-        let start_in_tray = launch_mode::requested_start_minimized(std::env::args())
-          && settings::load_settings(app.handle()).start_minimized;
+        // An explicit `--minimized=<bool>` or URI `minimized=` from the CLI
+        // wins; otherwise the autostart entry plus the "start minimized"
+        // setting decides. A bare `--minimized` stays the autostart marker.
+        let start_in_tray =
+          match interop::initial_minimized(std::env::args()) {
+            Some(explicit) => explicit,
+            None => {
+              launch_mode::requested_start_minimized(std::env::args())
+                && settings::load_settings(app.handle()).start_minimized
+            }
+          };
 
         if !start_in_tray {
           let _ = window.show();
@@ -800,6 +832,8 @@ pub fn run() {
       steam_shortcuts::set_steam_shortcuts_entitled,
       steam_shortcuts::sync_steam_shortcuts,
       steam_shortcuts::get_steam_shortcuts_status,
+      interop::take_pending_interop_links,
+      interop::interop_query_response,
       is_updater_enabled,
       check_for_app_update,
       download_and_install_app_update

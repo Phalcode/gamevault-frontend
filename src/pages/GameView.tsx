@@ -68,7 +68,10 @@ import { Alert, AlertTitle } from "@tw/alert";
 import { GameSettings } from "@/components/admin/GameSettings";
 import { useAuthMediaUrl } from "@/hooks/useAuthMediaUrl";
 import { useInstalledGames } from "@/hooks/useInstalledGames";
-import { installedGameOwnerForServer } from "@/utils/installedGames";
+import {
+  findInstalledGameById,
+  installedGameOwnerForServer,
+} from "@/utils/installedGames";
 import { isTauriApp } from "@/utils/tauri";
 import { onGameDeleted } from "@/utils/gameUpdates";
 import { maskDisplayName, useStreamerMode } from "@/utils/streamerMode";
@@ -78,6 +81,7 @@ import {
 } from "@/utils/gameUpdate";
 import { LayoutGroup, motion } from "motion/react";
 import { EASE_OUT } from "@/lib/motion";
+import type { GameDeepLinkState } from "@/utils/deepLinkState";
 
 const MAX_VISIBLE_WEBSITES = 3;
 
@@ -98,7 +102,7 @@ export default function GameView() {
   const [error, setError] = useState<string | null>(null);
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
-  const { startDownload } = useDownloads() as any;
+  const { startDownload, downloads } = useDownloads() as any;
   const { showAlert } = useAlertDialog();
   const [progressState, setProgressState] = useState<
     keyof typeof ProgressStateEnum | null
@@ -108,6 +112,7 @@ export default function GameView() {
   const websitesListRef = useRef<HTMLDivElement | null>(null);
   const [websitesExpanded, setWebsitesExpanded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [autoUninstall, setAutoUninstall] = useState(false);
   const [versionDialogOpen, setVersionDialogOpen] = useState(false);
   const [pendingDownloadAction, setPendingDownloadAction] = useState<
     "direct" | "tauri" | "client" | null
@@ -117,10 +122,14 @@ export default function GameView() {
   );
   const [rootSelectOpen, setRootSelectOpen] = useState(false);
   const [pendingRootPath, setPendingRootPath] = useState<string | null>(null);
+  const [pendingAutoVersion, setPendingAutoVersion] = useState<GameVersion | null>(
+    null,
+  );
   const isTauri = isTauriApp();
   const { isOnline } = useOnlineStatus();
   const {
     installedGames,
+    loading: installedLoading,
     serverIdentifiers: currentServerIdentifiers,
     refetch: refetchInstalledGames,
   } = useInstalledGames();
@@ -615,15 +624,153 @@ export default function GameView() {
   const handleRootPathSelect = useCallback(
     (rootPath: string) => {
       setRootSelectOpen(false);
+      if (pendingAutoVersion) {
+        const version = pendingAutoVersion;
+        setPendingAutoVersion(null);
+        executeDownloadAction("tauri", version, rootPath);
+        return;
+      }
       void selectVersionAndRun("tauri", rootPath);
     },
-    [selectVersionAndRun],
+    [
+      executeDownloadAction,
+      pendingAutoVersion,
+      selectVersionAndRun,
+    ],
   );
 
   const handleGoToSettingsFromRootSelect = useCallback(() => {
     setRootSelectOpen(false);
+    setPendingAutoVersion(null);
     navigate("/settings?section=downloads");
   }, [navigate]);
+
+  // ── Deep-link install/uninstall requests ─────────────────────────────────
+  // A `gamevault://install` link (web "download via client" handoff or the
+  // CLI/pipe) opens this page with an auto-install request. It runs once, like
+  // clicking the download button, including the version/root prompts.
+  const clearDeepLinkState = useCallback(() => {
+    navigate(location.pathname, {
+      replace: true,
+      state: { fromDeepLink: true },
+    });
+  }, [location.pathname, navigate]);
+
+  const runAutoInstall = useCallback(
+    async (versionId: number | null) => {
+      if (!game) return;
+      // The installed-game store may not have finished its first scan when the
+      // link is applied, so ask the disk directly before downloading.
+      const alreadyInstalled = await findInstalledGameById(
+        numericId,
+        currentServerIdentifiers,
+      ).catch(() => null);
+      if (alreadyInstalled) {
+        clearDeepLinkState();
+        return;
+      }
+      if (!isOnline) {
+        await showAlert({
+          title: "You are offline",
+          description:
+            "Connect to the internet before downloading this game.",
+        });
+        clearDeepLinkState();
+        return;
+      }
+
+      const versions = await resolveVersions();
+      if (!versions.length) {
+        await showAlert({
+          title: "No downloadable version found",
+          description:
+            "This game currently has no available version to download.",
+        });
+        clearDeepLinkState();
+        return;
+      }
+      const version =
+        (versionId !== null
+          ? versions.find((candidate) => candidate.id === versionId)
+          : undefined) ?? versions[0];
+
+      const rootPaths = getRootPaths();
+      if (rootPaths.length === 0) {
+        const openSettings = await showAlert({
+          title: "No download location configured",
+          description:
+            "A download location is required before games can be downloaded. Configure one in Settings.",
+          affirmativeText: "Open Settings",
+          negativeText: "Cancel",
+        });
+        if (openSettings) navigate("/settings?section=downloads");
+        clearDeepLinkState();
+        return;
+      }
+
+      clearDeepLinkState();
+      if (rootPaths.length === 1) {
+        executeDownloadAction("tauri", version, rootPaths[0].path);
+        return;
+      }
+      // Several download roots: the existing dialog runs the requested version.
+      setPendingAutoVersion(version);
+      setRootSelectOpen(true);
+    },
+    [
+      clearDeepLinkState,
+      currentServerIdentifiers,
+      executeDownloadAction,
+      game,
+      isOnline,
+      navigate,
+      numericId,
+      resolveVersions,
+      showAlert,
+    ],
+  );
+
+  const autoInstallHandledRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const request = (location.state as GameDeepLinkState | null)?.autoInstall;
+    if (!isTauri || !request || !game || !Number.isFinite(numericId)) return;
+    if (installedLoading) return;
+
+    // Run each distinct request once (StrictMode and re-renders re-run
+    // effects with the same state object).
+    const requestKey = `${numericId}:${request.versionId ?? "latest"}`;
+    if (autoInstallHandledRef.current === requestKey) return;
+    autoInstallHandledRef.current = requestKey;
+
+    if (installedInfo || downloads?.[game.id]) {
+      clearDeepLinkState();
+      return;
+    }
+    void runAutoInstall(request.versionId ?? null);
+  }, [
+    clearDeepLinkState,
+    downloads,
+    game,
+    installedInfo,
+    installedLoading,
+    isTauri,
+    location.state,
+    numericId,
+    runAutoInstall,
+  ]);
+
+  useEffect(() => {
+    const state = location.state as GameDeepLinkState | null;
+    if (!state?.openSettings || !game) return;
+    setSettingsOpen(true);
+    setAutoUninstall(Boolean(state.autoUninstall));
+    // One-shot: a reload or Back must not reopen the request.
+    navigate(location.pathname, {
+      replace: true,
+      state: { fromDeepLink: true },
+    });
+  }, [game, location.pathname, location.state, navigate]);
 
   const handleClientDownload = useCallback(() => {
     if (!game) return;
@@ -1528,7 +1675,11 @@ export default function GameView() {
         {settingsOpen && game && (
           <GameSettings
             game={game}
-            onClose={() => setSettingsOpen(false)}
+            onClose={() => {
+              setSettingsOpen(false);
+              setAutoUninstall(false);
+            }}
+            autoUninstall={autoUninstall}
             onGameUpdated={(updatedGame) => setGame(updatedGame)}
             onUninstalled={refetchInstalledGames}
           />
@@ -1544,7 +1695,10 @@ export default function GameView() {
             }
           })()}
           onSelect={handleRootPathSelect}
-          onClose={() => setRootSelectOpen(false)}
+          onClose={() => {
+            setRootSelectOpen(false);
+            setPendingAutoVersion(null);
+          }}
           onGoToSettings={handleGoToSettingsFromRootSelect}
         />
         <VersionSelectDialog

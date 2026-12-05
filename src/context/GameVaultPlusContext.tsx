@@ -33,6 +33,10 @@ import { openPlusLoginPopup } from "@/lib/plus/authPopup";
 import { endPlusSession, loginPlus } from "@/lib/plus/desktop";
 import { setDiscordPresenceEntitled } from "@/lib/discordPresence";
 import { setSteamShortcutsEntitled } from "@/lib/steamShortcuts";
+import {
+  publishPlusEntitlement,
+  resetPlusEntitlement,
+} from "@/utils/plusEntitlement";
 import { navigateTo } from "@/lib/plus/navigation";
 import {
   UNAVAILABLE_PLUS_STATE,
@@ -168,6 +172,19 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
       /* the native side keeps its previous gate; nothing to surface here */
     });
   }, [isDesktop, loading, state]);
+
+  // The client API handler (CLI/URI/pipe install and uninstall) is mounted
+  // outside this provider, so the subscription state is published in a small
+  // global store instead of threading the provider through the whole app.
+  useEffect(() => {
+    publishPlusEntitlement({
+      known: !loading,
+      active: isActiveSubscription(state),
+      checkoutUrl: state.links?.checkoutWithPaywall,
+    });
+  }, [loading, state]);
+
+  useEffect(() => () => resetPlusEntitlement(), []);
 
   useEffect(() => {
     const plus = searchParams.get("plus");

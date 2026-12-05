@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   endPlusSession: vi.fn(async () => {}),
   setDiscordPresenceEntitled: vi.fn(async () => {}),
   setSteamShortcutsEntitled: vi.fn(async () => {}),
+  publishPlusEntitlement: vi.fn(),
+  resetPlusEntitlement: vi.fn(),
 }));
 
 vi.mock("@/context/AlertDialogContext", () => ({
@@ -47,6 +49,11 @@ vi.mock("@/lib/discordPresence", () => ({
 
 vi.mock("@/lib/steamShortcuts", () => ({
   setSteamShortcutsEntitled: mocks.setSteamShortcutsEntitled,
+}));
+
+vi.mock("@/utils/plusEntitlement", () => ({
+  publishPlusEntitlement: mocks.publishPlusEntitlement,
+  resetPlusEntitlement: mocks.resetPlusEntitlement,
 }));
 
 const signedOut: PlusState = {
@@ -150,6 +157,8 @@ afterEach(() => {
   mocks.endPlusSession.mockClear();
   mocks.setDiscordPresenceEntitled.mockClear();
   mocks.setSteamShortcutsEntitled.mockClear();
+  mocks.publishPlusEntitlement.mockClear();
+  mocks.resetPlusEntitlement.mockClear();
   delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
   localStorage.clear();
 });
@@ -549,6 +558,25 @@ describe("GameVaultPlusProvider", () => {
       expect(screen.getByTestId("linked").textContent).toBe("true"),
     );
     expect(mocks.setSteamShortcutsEntitled).not.toHaveBeenCalled();
+  });
+
+  it("publishes the subscription for the client API gate", async () => {
+    enterDesktop();
+    mocks.requestPlus.mockResolvedValue({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(linked),
+    });
+
+    const view = renderProvider();
+    await waitFor(() =>
+      expect(mocks.publishPlusEntitlement).toHaveBeenLastCalledWith(
+        expect.objectContaining({ known: true, active: true }),
+      ),
+    );
+
+    view.unmount();
+    expect(mocks.resetPlusEntitlement).toHaveBeenCalled();
   });
 
   it("leaves the Discord presence alone on the web build", async () => {

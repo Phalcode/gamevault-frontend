@@ -22,6 +22,19 @@ describe("pendingDeepLink", () => {
     expect(consumePendingDeepLink()).toBeNull();
   });
 
+  it("round-trips the client API actions from before login", () => {
+    const actions = [
+      { kind: "install" as const, gameId: 7, versionId: 9 },
+      { kind: "uninstall" as const, gameId: 7 },
+      { kind: "query" as const, query: "installed", gameId: 7 },
+    ];
+    for (const action of actions) {
+      setPendingDeepLink(action);
+      expect(consumePendingDeepLink()).toEqual(action);
+      expect(consumePendingDeepLink()).toBeNull();
+    }
+  });
+
   it("returns null when nothing was stored", () => {
     expect(consumePendingDeepLink()).toBeNull();
   });

@@ -1,28 +1,37 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/context/AuthContext";
 import { useServerStatus } from "@/hooks/useServerStatus";
-import { parseDeepLink } from "@/utils/deepLink";
+import {
+  INTEROP_WAKE_EVENT,
+  takePendingInteropLinks,
+} from "@/lib/interop";
+import { parseDeepLink, type DeepLinkAction } from "@/utils/deepLink";
+import type { GameDeepLinkState } from "@/utils/deepLinkState";
+import { findInstalledGameById } from "@/utils/installedGames";
 import { launchInstalledGameById } from "@/utils/launchInstalledGame";
+import { waitForPlusEntitlement } from "@/utils/plusEntitlement";
 import { serverIdentifiers } from "@/utils/serverIdentity";
 import {
   consumePendingDeepLink,
   setPendingDeepLink,
 } from "@/utils/pendingRoute";
-import { isTauriDesktop } from "@/utils/tauri";
+import { isTauriDesktop, openExternalUrl } from "@/utils/tauri";
 import { trackEvent } from "@/utils/analytics";
 
 /**
  * Handles `gamevault://` links for the desktop app.
  *
- * Two delivery paths, because the OS starts the app differently depending on
- * whether it is already running:
+ * Three delivery paths feed the same queue:
  *
  * - **Cold start / second instance**: the URL is a command line argument. The
- *   Rust side (deep-link + single-instance plugins) turns it into a
+ *   Rust side (deep-link + single-instance plugins) emits a
  *   `deep-link://new-url` event; a URL that arrived before the webview existed
  *   is read with `getCurrent()`.
  * - **Running app**: `onOpenUrl` fires while the window is open.
+ * - **Client APIs**: CLI verbs (`gamevault.exe start --gameid=…`), `--uridata`
+ *   and the named pipe are normalised by Rust into `gamevault://` URLs; they
+ *   are drained from the native queue here on mount and on the wake event.
  *
  * Links received before the session is restored are parked (see
  * `pendingRoute`) and applied once the user is authenticated.
@@ -42,7 +51,7 @@ let lastHandled: { url: string; at: number } | null = null;
  * Only the command is reported, never the URL or the game id.
  */
 function deepLinkKind(raw: string): string {
-  const match = /^gamevault:\/\/?([a-z]+)/i.exec(raw.trim());
+  const match = /^gamevault:\/*([a-z]+)/i.exec(raw.trim());
   return match ? match[1].toLowerCase() : "unknown";
 }
 
@@ -74,7 +83,15 @@ export function useDeepLinks(): void {
   const { auth, bootstrapping, serverUrl } = useAuth();
   const { info: serverInfo } = useServerStatus();
   const [urls, setUrls] = useState<string[]>([]);
-  const identities = serverIdentifiers(serverUrl, serverInfo?.server_uuid);
+
+  const identityKey = serverIdentifiers(
+    serverUrl,
+    serverInfo?.server_uuid,
+  ).join("\n");
+  const identities = useMemo(
+    () => (identityKey ? identityKey.split("\n") : []),
+    [identityKey],
+  );
 
   const enqueue = useCallback(
     (incoming: readonly string[], fromInitialRead: boolean) => {
@@ -87,7 +104,7 @@ export function useDeepLinks(): void {
     [],
   );
 
-  // Subscribe to links; read the one that started the app, if any.
+  // ── Deep-link plugin: links that started the app or arrived while running ──
   useEffect(() => {
     if (!isTauriDesktop()) return;
 
@@ -132,6 +149,162 @@ export function useDeepLinks(): void {
     };
   }, [enqueue]);
 
+  // ── Client APIs: drain the native queue (CLI verbs, --uridata, pipe) ──────
+  const drainState = useRef({ running: false, again: false });
+  const drainLinks = useCallback(async () => {
+    if (!isTauriDesktop()) return;
+    if (drainState.current.running) {
+      drainState.current.again = true;
+      return;
+    }
+    drainState.current.running = true;
+    try {
+      do {
+        drainState.current.again = false;
+        let links: string[] = [];
+        try {
+          links = await takePendingInteropLinks();
+        } catch {
+          break;
+        }
+        if (links.length) enqueue(links, false);
+      } while (drainState.current.again);
+    } finally {
+      drainState.current.running = false;
+    }
+  }, [enqueue]);
+
+  useEffect(() => {
+    if (!isTauriDesktop()) return;
+    void drainLinks();
+
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        const stop = await listen(INTEROP_WAKE_EVENT, () => {
+          void drainLinks();
+        });
+        if (disposed) stop();
+        else unlisten = stop;
+      } catch (error) {
+        console.warn("Interop link bridge unavailable:", error);
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [drainLinks]);
+
+  // ── Action application ────────────────────────────────────────────────────
+  const openGame = useCallback(
+    (gameId: number, extra?: Partial<GameDeepLinkState>) => {
+      navigate(`/library/${gameId}`, {
+        replace: location.pathname === "/",
+        state: { fromDeepLink: true, ...extra },
+      });
+    },
+    [location.pathname, navigate],
+  );
+
+  /**
+   * Install and uninstall calls are a GameVault+ feature (like in GameVault 1):
+   * without an active subscription the checkout opens instead. Wait for the
+   * plus provider's first check so a link that arrives before the dashboard
+   * mounted is not wrongly rejected.
+   */
+  const requirePlusForClientCall = useCallback(async (): Promise<boolean> => {
+    const access = await waitForPlusEntitlement();
+    if (access.active) return true;
+    void openExternalUrl(access.checkoutUrl);
+    return false;
+  }, []);
+
+  const applyAction = useCallback(
+    async (action: DeepLinkAction) => {
+      switch (action.kind) {
+        case "query":
+          // Queries are answered through the named pipe; an OS-delivered
+          // query has no channel to return to (same as GameVault 1).
+          return;
+        case "focus":
+          // Native code already raised the window.
+          return;
+        case "show": {
+          if (location.pathname === action.route) return;
+          navigate(action.route, {
+            // At the login screen the entry is replaced so Back does not
+            // return to the login form; elsewhere a normal push keeps Back
+            // working.
+            replace: location.pathname === "/",
+            state: { fromDeepLink: true },
+          });
+          return;
+        }
+        case "start": {
+          const installed = await findInstalledGameById(
+            action.gameId,
+            identities,
+          ).catch(() => null);
+          if (installed) {
+            // Launch silently; the game page is not opened (same as before).
+            void launchInstalledGameById(action.gameId, identities);
+            return;
+          }
+          if (action.autoInstall !== false) {
+            // Auto-install is a GameVault+ call; without it the game page is
+            // shown instead (GameVault 1 behaved the same way, without the
+            // checkout popup).
+            const access = await waitForPlusEntitlement();
+            if (access.active) {
+              openGame(action.gameId, { autoInstall: { versionId: null } });
+            } else {
+              openGame(action.gameId);
+            }
+          } else {
+            openGame(action.gameId);
+          }
+          return;
+        }
+        case "install": {
+          if (!(await requirePlusForClientCall())) return;
+          const installed = await findInstalledGameById(
+            action.gameId,
+            identities,
+          ).catch(() => null);
+          if (installed) {
+            openGame(action.gameId);
+            return;
+          }
+          openGame(action.gameId, {
+            autoInstall: { versionId: action.versionId },
+          });
+          return;
+        }
+        case "uninstall": {
+          if (!(await requirePlusForClientCall())) return;
+          const installed = await findInstalledGameById(
+            action.gameId,
+            identities,
+          ).catch(() => null);
+          if (!installed) {
+            openGame(action.gameId);
+            return;
+          }
+          openGame(action.gameId, {
+            openSettings: true,
+            autoUninstall: true,
+          });
+          return;
+        }
+      }
+    },
+    [identities, location.pathname, navigate, openGame, requirePlusForClientCall],
+  );
+
   // Apply links in order once the session state is known.
   useEffect(() => {
     if (bootstrapping || urls.length === 0) return;
@@ -151,46 +324,31 @@ export function useDeepLinks(): void {
       authenticated: Boolean(auth),
     });
 
+    if (action.kind === "query" || action.kind === "focus") {
+      void applyAction(action);
+      return;
+    }
+
     if (!auth) {
       // Sign-in required: remember the action instead of dropping it. The
-      // bootstrapping/location effects below apply it after login.
+      // bootstrapping/location effect below applies it after login.
       setPendingDeepLink(action);
       return;
     }
 
-    if (action.kind === "start") {
-      // Launches the installed game (or does nothing); never navigates.
-      void launchInstalledGameById(action.gameId, identities);
-      return;
+    if (action.kind === "show") {
+      const now = Date.now();
+      if (
+        lastHandled?.url === next &&
+        now - lastHandled.at < DUPLICATE_WINDOW_MS
+      ) {
+        return;
+      }
+      lastHandled = { url: next, at: now };
     }
 
-    const now = Date.now();
-    if (
-      lastHandled?.url === next &&
-      now - lastHandled.at < DUPLICATE_WINDOW_MS
-    ) {
-      return;
-    }
-    lastHandled = { url: next, at: now };
-
-    // Do not stack duplicate history entries for the page already shown.
-    if (location.pathname === action.route) return;
-
-    navigate(action.route, {
-      // At the login screen the entry is replaced so Back does not return to
-      // the login form; everywhere else a normal push keeps Back working.
-      replace: location.pathname === "/",
-      state: { fromDeepLink: true },
-    });
-  }, [
-    auth,
-    bootstrapping,
-    urls,
-    location.pathname,
-    navigate,
-    serverUrl,
-    serverInfo?.server_uuid,
-  ]);
+    void applyAction(action);
+  }, [applyAction, auth, bootstrapping, urls]);
 
   // Apply a link that was parked before login.
   useEffect(() => {
@@ -203,20 +361,10 @@ export function useDeepLinks(): void {
     const action = consumePendingDeepLink();
     if (!action) return;
 
-    if (action.kind === "start") {
-      void launchInstalledGameById(action.gameId, identities);
-      return;
-    }
-
-    if (location.pathname === action.route) return;
-
-    navigate(action.route, { state: { fromDeepLink: true } });
-  }, [
-    auth,
-    bootstrapping,
-    location.pathname,
-    navigate,
-    serverUrl,
-    serverInfo?.server_uuid,
-  ]);
+    trackEvent("deep_link_received", {
+      kind: action.kind,
+      authenticated: true,
+    });
+    void applyAction(action);
+  }, [applyAction, auth, bootstrapping, location.pathname]);
 }

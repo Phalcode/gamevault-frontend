@@ -155,6 +155,72 @@ in the desktop app.
   sync** to see the games. Like GameVault 1, changes written while Steam is
   running can be overwritten when Steam rewrites its config.
 
+## Client APIs (desktop)
+
+The desktop app implements the [GameVault client APIs](https://gamevau.lt/docs/gamevault-plus/client-apis/)
+for third-party integrations: command-line actions, `gamevault://` URIs and a
+Windows named pipe. All entry points use the same action set and end up in the
+same handler, so a link works identically whether it came from the OS, a
+terminal or another program.
+
+### CLI
+
+```
+gamevault.exe                                 # open GameVault (show)
+gamevault.exe show --gameid=3                 # open a game page
+gamevault.exe install --gameid=3              # start the download
+gamevault.exe uninstall --gameid=3            # uninstall (asks for confirmation)
+gamevault.exe start --gameid=3                # launch, installing it first if needed
+gamevault.exe start --gameid=3 --minimized=false
+gamevault.exe start --gameid 3 --autoinstall false
+gamevault.exe help / help start / version     # dialogs, the app has no console
+```
+
+Options accept `--key=value` and `--key value`. `--minimized=false` brings the
+window forward; a plain `start` never does. The legacy `--uridata "<uri>"`
+argument is still accepted, and CLI arguments of an already running app are
+forwarded to it.
+
+### URI
+
+```
+gamevault://show
+gamevault://show?gameid=3
+gamevault://install?gameid=3&versionid=9      # used by the web UI's "download via client"
+gamevault://uninstall?gameid=3
+gamevault://start?gameid=3&autoinstall=false
+```
+
+Links received before login are remembered and applied afterwards, like
+ordinary deep links.
+
+### Named pipe
+
+Other programs can send a URI to the pipe `GameVault` and read one line back
+for queries. The C# client example from the docs works unchanged.
+
+```
+gamevault://query?query=exists&gameid=3
+gamevault://query?query=installed&gameid=3
+gamevault://query?query=downloaded&gameid=3
+gamevault://query?query=getname&gameid=3
+gamevault://query?query=getinstalldirectory&gameid=3
+gamevault://query?query=getappversion
+gamevault://query?query=getserverurl
+gamevault://query?query=isloggedin
+gamevault://query?query=getallgames             # Base64 of the server's JSON game list
+```
+
+Queries answer `True`/`False`, the requested value, or an `error: …` string.
+The pipe is Windows-only (GameVault 1 was too); the CLI and URI actions work on
+every desktop platform.
+
+`install` and `uninstall` calls are a GameVault+ feature, like in GameVault 1:
+without an active subscription the GameVault+ checkout opens instead, and
+`start` only auto-installs for subscribers (otherwise it opens the game page).
+Installs started from the app's own UI are not affected. Uninstall requests
+always go through the normal confirmation dialog.
+
 ## Desktop Auto-Updates
 
 The desktop app (Tauri) updates itself from GitHub Releases.
