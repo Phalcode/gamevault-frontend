@@ -209,6 +209,7 @@ pub(crate) async fn start_game_time_tracker(
     ],
   );
 
+  let root_count = paths.len();
   let config = TrackerConfig {
     server_url,
     server_identifiers,
@@ -232,6 +233,12 @@ pub(crate) async fn start_game_time_tracker(
   }
 
   tauri::async_runtime::spawn(game_time_tracker_loop(stop_rx, app));
+  // Lifecycle lines are rare, so they stay in the normal app log: a tracker
+  // that never started, or was stopped by a late command, explains missing
+  // playtime and a missing Discord presence.
+  log::info!(
+    "time tracker starting (user {user_id}, {root_count} root(s), previous loop running: {previous_running})"
+  );
 
   Ok(())
 }
@@ -243,7 +250,7 @@ pub(crate) async fn stop_game_time_tracker(
 ) -> Result<(), String> {
   let reason = reason.unwrap_or_else(|| "unspecified".to_string());
 
-  crate::tray::clear_now_playing(&app);
+  clear_now_playing(&app);
 
   if let Ok(mut tx) = tracker_stop_tx().lock() {
     if let Some(sender) = tx.take() {
@@ -259,6 +266,7 @@ pub(crate) async fn stop_game_time_tracker(
   }
 
   tracker_log::push("info", "lifecycle", &format!("tracker stop requested (reason={reason})"));
+  log::info!("time tracker stopped: {reason}");
   Ok(())
 }
 
@@ -407,7 +415,7 @@ async fn game_time_tracker_loop(mut stop_rx: watch::Receiver<bool>, app: tauri::
       Ok(guard) => match guard.clone() {
         Some(c) => c,
         None => {
-          crate::tray::clear_now_playing(&app);
+          clear_now_playing(&app);
           continue;
         }
       },
@@ -424,7 +432,7 @@ async fn game_time_tracker_loop(mut stop_rx: watch::Receiver<bool>, app: tauri::
           ("reason", "tracker has no roots or no server url".to_string()),
         ],
       );
-      crate::tray::clear_now_playing(&app);
+      clear_now_playing(&app);
       continue;
     }
 
@@ -471,7 +479,7 @@ async fn game_time_tracker_loop(mut stop_rx: watch::Receiver<bool>, app: tauri::
           ("library_ms", library_ms.to_string()),
         ],
       );
-      crate::tray::clear_now_playing(&app);
+      clear_now_playing(&app);
       continue;
     }
 
@@ -913,13 +921,24 @@ async fn game_time_tracker_loop(mut stop_rx: watch::Receiver<bool>, app: tauri::
   }
 
   tracker_log::push("info", "lifecycle", "tracker loop exited");
-  crate::tray::clear_now_playing(&app);
+  clear_now_playing(&app);
   if let Ok(mut stats) = tracker_stats().lock() {
     stats.running = false;
   }
 }
 
-/// Publishes the game the tracker currently sees running to the tray menu.
+/// Clears both places that advertise the running game.
+///
+/// The tray line and Discord Rich Presence always have to describe the same
+/// tracker state, so every "no game" path goes through this helper instead of
+/// only clearing the tray.
+fn clear_now_playing(app: &tauri::AppHandle) {
+  crate::tray::clear_now_playing(app);
+  crate::discord_presence::clear(app);
+}
+
+/// Publishes the game the tracker currently sees running to the tray menu and
+/// to Discord Rich Presence.
 ///
 /// `matched` may contain several games (rare, but possible when two installed
 /// games share an executable name); the first one is the one shown. Called on
@@ -930,7 +949,7 @@ fn sync_tray_now_playing(
   titles: &HashMap<i64, String>,
 ) {
   let Some(game_id) = matched.first() else {
-    crate::tray::clear_now_playing(app);
+    clear_now_playing(app);
     return;
   };
 
@@ -946,6 +965,7 @@ fn sync_tray_now_playing(
 
   let title = titles.get(game_id).cloned().unwrap_or(title);
   crate::tray::set_now_playing(app, *game_id, &title, started_at_ms.unwrap_or(0));
+  crate::discord_presence::publish_playing(app, *game_id, &title);
 }
 
 /// Records that no game could be matched this tick, e.g. an empty library scan.
@@ -1127,7 +1147,13 @@ fn update_ledger(
         ),
       ],
     );
-    log_session_summary(entry, pending_offline_minutes());
+    // `pending_offline_minutes()` locks this same ledger. Calling it while the
+    // guard is still held deadlocked the tracker task on the first match loss,
+    // freezing tray now-playing, playtime credit and Discord Rich Presence
+    // until the app restarted. Snapshot the entry, release the guard first.
+    let session = entry.clone();
+    drop(ledger);
+    log_session_summary(&session, pending_offline_minutes());
     return LedgerMatch::Lost;
   }
 

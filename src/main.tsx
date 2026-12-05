@@ -161,7 +161,13 @@ if (isLaunchLogWindow) {
                                     />
                                   </Route>
 
-                                  <Route element={<DashboardLayout />}>
+                                  <Route
+                                    element={
+                                      <GameVaultPlusProvider>
+                                        <DashboardLayout />
+                                      </GameVaultPlusProvider>
+                                    }
+                                  >
                                     <Route
                                       index
                                       path="library"
@@ -189,11 +195,7 @@ if (isLaunchLogWindow) {
                                     />
                                     <Route
                                       path="gamevault-plus"
-                                      element={
-                                        <GameVaultPlusProvider>
-                                          <GameVaultPlus />
-                                        </GameVaultPlusProvider>
-                                      }
+                                      element={<GameVaultPlus />}
                                     />
                                     <Route
                                       path="admin"

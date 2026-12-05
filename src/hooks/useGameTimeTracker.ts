@@ -106,6 +106,29 @@ async function invokeTracker<T>(
 }
 
 /**
+ * Serializes the tracker lifecycle commands (start, stop, auth update).
+ *
+ * React StrictMode runs the mount effect twice, so a single page load issues
+ * start -> stop -> start. Sent as independent `invoke` calls these race each
+ * other and a late stop can land after the final start, leaving the native
+ * loop stopped while the hook assumes it is running: no playtime is credited
+ * and Discord Rich Presence never sees a running game. Chaining the calls keeps
+ * the order the UI intended.
+ */
+let lifecycleChain: Promise<unknown> = Promise.resolve();
+
+function invokeTrackerLifecycle<T>(
+  command: string,
+  args?: Record<string, unknown>,
+): Promise<T | null> {
+  const next = lifecycleChain
+    .catch(() => undefined)
+    .then(() => invokeTracker<T>(command, args));
+  lifecycleChain = next;
+  return next;
+}
+
+/**
  * Replays every offline time file and logs what was found, credited or kept.
  *
  * `reason` ends up in the log so a failed replay can be traced back to startup
@@ -234,7 +257,7 @@ export function useGameTimeTracker() {
   const pushToken = useCallback((token: string) => {
     if (pushedTokenRef.current === token) return;
     pushedTokenRef.current = token;
-    void invokeTracker("update_tracker_auth", { accessToken: token });
+    void invokeTrackerLifecycle("update_tracker_auth", { accessToken: token });
   }, []);
 
   // Start / restart tracker as soon as credentials are available. We key the
@@ -255,7 +278,7 @@ export function useGameTimeTracker() {
           "lifecycle",
           "stopping tracker: credentials are gone (logout or missing session)",
         );
-        void invokeTracker("stop_game_time_tracker", {
+        void invokeTrackerLifecycle("stop_game_time_tracker", {
           reason: "credentials unavailable (logout or missing session)",
         });
       } else {
@@ -316,7 +339,7 @@ export function useGameTimeTracker() {
 
     startedRef.current = { serverUrl, identityKey, userId };
     pushedTokenRef.current = accessToken;
-    void invokeTracker("start_game_time_tracker", {
+    void invokeTrackerLifecycle("start_game_time_tracker", {
       serverUrl,
       serverIdentifiers: identities,
       userId,
@@ -336,7 +359,7 @@ export function useGameTimeTracker() {
         "lifecycle",
         "stopping tracker: hook unmounted",
       );
-      void invokeTracker("stop_game_time_tracker", {
+      void invokeTrackerLifecycle("stop_game_time_tracker", {
         reason: "hook unmounted",
       });
     };

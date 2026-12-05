@@ -31,9 +31,11 @@ import {
 } from "@/lib/plus/api";
 import { openPlusLoginPopup } from "@/lib/plus/authPopup";
 import { endPlusSession, loginPlus } from "@/lib/plus/desktop";
+import { setDiscordPresenceEntitled } from "@/lib/discordPresence";
 import { navigateTo } from "@/lib/plus/navigation";
 import {
   UNAVAILABLE_PLUS_STATE,
+  isActiveSubscription,
   plusAuthStartUrl,
   plusErrorCopy,
 } from "@/lib/plus/config";
@@ -150,6 +152,15 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
     void load({ signal: controller.signal });
     return () => controller.abort();
   }, [isDesktop, serverUrl, load]);
+
+  // The native Discord Rich Presence runs only while the subscription is
+  // active; this is the only place the desktop app learns that.
+  useEffect(() => {
+    if (!isDesktop) return;
+    void setDiscordPresenceEntitled(isActiveSubscription(state)).catch(() => {
+      /* the native side keeps its previous gate; nothing to surface here */
+    });
+  }, [isDesktop, state]);
 
   useEffect(() => {
     const plus = searchParams.get("plus");

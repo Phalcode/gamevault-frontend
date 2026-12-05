@@ -104,6 +104,27 @@ The broker URL is a Phalcode constant. For local work or an internal test
 deployment against the test broker, the backend accepts an optional
 `GAMEVAULT_PLUS_BROKER_URL` override; operators never need to set it.
 
+## Discord Rich Presence (desktop)
+
+The desktop app can show the game the playtime tracker sees running on the
+user's Discord profile. It is off by default and is switched on or off on the
+**Discord card of the GameVault+ tab** in the desktop app.
+
+- It is a GameVault+ feature. The UI reports the subscription state to the
+  native side (`set_discord_presence_entitled`); the presence only runs while
+  both the switch and the subscription are active, and it clears when either
+  goes away or the tracker confirms the game is gone (up to two minutes, the
+  same launcher grace the playtime tracker uses).
+- `src-tauri/src/discord_presence.rs` publishes through Discord's local IPC
+  socket (named pipe on Windows, Unix socket on macOS/Linux, Flatpak path
+  included) and reuses the GameVault Discord application id from GameVault 1,
+  so the card reads "GameVault". It shows the game title and the
+  "What's GameVault?" button, like the old desktop client.
+- The Discord card shows whether Discord is reachable and which game is
+  currently shared, so a silent Discord or a switched-off presence is visible
+  instead of guessed.
+- Nothing leaves the machine and the GameVault server is not involved.
+
 ## Desktop Auto-Updates
 
 The desktop app (Tauri) updates itself from GitHub Releases.

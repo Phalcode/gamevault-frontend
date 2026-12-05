@@ -40,7 +40,7 @@ export const PLUS_FEATURES: PlusFeature[] = [
     description:
       "When enabled, your currently played game will be synced with the Discord Presence. This means that all your discord friends can see what you are currently playing",
     desktopControl:
-      "Discord Presence sync is available in the GameVault desktop app.",
+      "Switch the sync on or off on this card in the GameVault desktop app.",
   },
   {
     id: "cloudSaves",

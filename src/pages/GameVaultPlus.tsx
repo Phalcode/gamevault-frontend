@@ -113,6 +113,7 @@ export default function GameVaultPlus() {
     actionError,
     notice,
     popupBlocked,
+    refresh,
     login,
     logout,
     recheck,
@@ -123,6 +124,13 @@ export default function GameVaultPlus() {
   useEffect(() => {
     trackEvent("gamevault_plus_view");
   }, []);
+
+  // The provider now lives above the dashboard, so the state it holds may be
+  // from app start. Refresh it whenever the page is opened, like the previous
+  // per-route provider did by mounting.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const learnMoreUrl = state.links.learnMore || FALLBACK_PLUS_LINKS.learnMore;
 

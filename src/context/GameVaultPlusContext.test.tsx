@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   requestPlus: vi.fn(),
   loginPlus: vi.fn(),
   endPlusSession: vi.fn(async () => {}),
+  setDiscordPresenceEntitled: vi.fn(async () => {}),
 }));
 
 vi.mock("@/context/AlertDialogContext", () => ({
@@ -37,6 +38,10 @@ vi.mock("@/lib/plus/desktop", () => ({
   requestPlus: mocks.requestPlus,
   loginPlus: mocks.loginPlus,
   endPlusSession: mocks.endPlusSession,
+}));
+
+vi.mock("@/lib/discordPresence", () => ({
+  setDiscordPresenceEntitled: mocks.setDiscordPresenceEntitled,
 }));
 
 const signedOut: PlusState = {
@@ -138,6 +143,7 @@ afterEach(() => {
   mocks.requestPlus.mockReset();
   mocks.loginPlus.mockReset();
   mocks.endPlusSession.mockClear();
+  mocks.setDiscordPresenceEntitled.mockClear();
   delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
   localStorage.clear();
 });
@@ -457,6 +463,48 @@ describe("GameVaultPlusProvider", () => {
     );
     expect(mocks.navigateTo).not.toHaveBeenCalled();
     expect(screen.getByTestId("linked").textContent).toBe("false");
+  });
+
+  it("reports an active subscription to the Discord presence", async () => {
+    enterDesktop();
+    mocks.requestPlus.mockResolvedValue({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(linked),
+    });
+
+    renderProvider();
+    await waitFor(() =>
+      expect(mocks.setDiscordPresenceEntitled).toHaveBeenLastCalledWith(true),
+    );
+  });
+
+  it("reports an inactive subscription to the Discord presence", async () => {
+    enterDesktop();
+    mocks.requestPlus.mockResolvedValue({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(signedOut),
+    });
+
+    renderProvider();
+    await waitFor(() =>
+      expect(mocks.setDiscordPresenceEntitled).toHaveBeenCalledWith(false),
+    );
+    expect(mocks.setDiscordPresenceEntitled).not.toHaveBeenCalledWith(true);
+  });
+
+  it("leaves the Discord presence alone on the web build", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(linked)),
+    );
+
+    renderProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("linked").textContent).toBe("true"),
+    );
+    expect(mocks.setDiscordPresenceEntitled).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import GameVaultPlus from "@/pages/GameVaultPlus";
 import type { PlusState } from "@/lib/plus/types";
@@ -8,6 +8,18 @@ import type { PlusState } from "@/lib/plus/types";
 const mocks = vi.hoisted(() => ({
   value: null as unknown as Record<string, unknown>,
   trackEvent: vi.fn(),
+  discord: {
+    getDiscordPresenceEnabled: vi.fn(async () => true),
+    getDiscordPresenceStatus: vi.fn(async () => ({
+      enabled: true,
+      entitled: true,
+      connected: true,
+      published: "Demo Game" as string | null,
+      lastError: null,
+    })),
+    setDiscordPresenceEnabled: vi.fn(async () => {}),
+    setDiscordPresenceEntitled: vi.fn(async () => {}),
+  },
 }));
 
 vi.mock("@/context/GameVaultPlusContext", () => ({
@@ -17,6 +29,8 @@ vi.mock("@/context/GameVaultPlusContext", () => ({
 vi.mock("@/utils/analytics", () => ({
   trackEvent: mocks.trackEvent,
 }));
+
+vi.mock("@/lib/discordPresence", () => mocks.discord);
 
 const links = {
   account: "https://phalco.de/account",
@@ -78,8 +92,16 @@ function renderPage() {
 
 afterEach(() => {
   mocks.trackEvent.mockClear();
+  mocks.discord.getDiscordPresenceEnabled.mockClear();
+  mocks.discord.setDiscordPresenceEnabled.mockClear();
+  mocks.discord.getDiscordPresenceStatus.mockClear();
   vi.restoreAllMocks();
+  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
 });
+
+function enterDesktop() {
+  (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+}
 
 describe("GameVaultPlus page", () => {
   it("shows the Phalcode login for a signed-out user", () => {
@@ -221,5 +243,45 @@ describe("GameVaultPlus page", () => {
     });
     expect(learn).toHaveAttribute("target", "_blank");
     expect(learn).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("offers the Discord sync switch on the card in the desktop app", async () => {
+    enterDesktop();
+    setValue({ state: linked });
+    renderPage();
+
+    const toggle = await screen.findByRole("switch", {
+      name: /discord rich presence sync/i,
+    });
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(
+      await screen.findByText(/Sharing “Demo Game” with Discord/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(mocks.discord.setDiscordPresenceEnabled).toHaveBeenCalledWith(
+        false,
+      ),
+    );
+  });
+
+  it("keeps the Discord sync switch locked without an active subscription", async () => {
+    enterDesktop();
+    setValue({ state: signedOut });
+    renderPage();
+
+    const toggle = await screen.findByRole("switch", {
+      name: /discord rich presence sync/i,
+    });
+    await waitFor(() => expect(toggle).toBeDisabled());
+  });
+
+  it("hides the Discord sync switch on the web build", () => {
+    setValue({ state: linked });
+    renderPage();
+    expect(
+      screen.queryByRole("switch", { name: /discord rich presence sync/i }),
+    ).not.toBeInTheDocument();
   });
 });

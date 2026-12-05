@@ -76,6 +76,11 @@ pub(crate) struct AppSettings {
   /// installer clears that folder on updates.
   #[serde(default)]
   pub interface_translation_language: Option<String>,
+  /// Publish the running game to Discord Rich Presence. Off by default; the
+  /// presence also requires an active GameVault+ subscription, which the UI
+  /// reports separately (`discord_presence::set_entitled`).
+  #[serde(default)]
+  pub discord_presence_enabled: bool,
 }
 
 #[derive(Serialize, Clone)]

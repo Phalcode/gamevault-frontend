@@ -125,19 +125,24 @@ fn parse_cookie_header(header: &str) -> CookieJar {
 }
 
 /// Seeds the in-memory jar from disk the first time an origin is used.
+///
+/// Inserting the origin and loading its persisted cookies happen under one
+/// lock. Two plus requests can be in flight at the same time (React StrictMode
+/// runs the initial GameVault+ load twice), and a caller that saw the origin
+/// registered before the persisted session was loaded would send a request
+/// without its cookie, receive a signed-out state and close the Discord
+/// presence gate.
 fn ensure_loaded(app: &AppHandle, origin: &str) {
-  {
-    let mut jars = jars_lock();
-    if jars.contains_key(origin) {
-      return;
-    }
-    jars.insert(origin.to_string(), CookieJar::new());
+  let mut jars = jars_lock();
+  if jars.contains_key(origin) {
+    return;
   }
   let stored = read_store(app).sessions;
-  let Some(header) = stored.get(origin) else {
-    return;
-  };
-  *jars_lock().entry(origin.to_string()).or_default() = parse_cookie_header(header);
+  let jar = stored
+    .get(origin)
+    .map(|header| parse_cookie_header(header))
+    .unwrap_or_default();
+  jars.insert(origin.to_string(), jar);
 }
 
 fn session_cookie(origin: &str) -> Option<String> {

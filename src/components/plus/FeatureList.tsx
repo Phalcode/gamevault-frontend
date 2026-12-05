@@ -6,7 +6,9 @@ import {
   RocketLaunchIcon,
 } from "@heroicons/react/24/outline";
 import { Badge } from "@tw/badge";
+import { isTauriApp } from "@/utils/tauri";
 import { PLUS_FEATURES, type PlusFeatureId } from "@/lib/plus/features";
+import { DiscordPresenceControl } from "./DiscordPresenceControl";
 import { PlusSection, SectionHeading } from "./SectionHeading";
 import { StatusLine } from "./StatusLine";
 
@@ -18,13 +20,15 @@ const FEATURE_ICONS: Record<PlusFeatureId, typeof BoltIcon> = {
 };
 
 export function FeatureList({ enabled }: { enabled: boolean }) {
+  const isTauri = isTauriApp();
+
   return (
     <PlusSection>
       <SectionHeading icon={RocketLaunchIcon} title="Features">
         <p className="mt-1 max-w-2xl text-sm leading-6 text-gv-muted">
-          GameVault+ integrates with the tools you already use. The desktop app
-          configures the integrations; this page shows what your subscription
-          unlocks.
+          GameVault+ integrates with the tools you already use. Discord Presence
+          is switched on or off right here in the desktop app; the other
+          integrations are configured there as well.
         </p>
       </SectionHeading>
 
@@ -75,10 +79,14 @@ export function FeatureList({ enabled }: { enabled: boolean }) {
                     {feature.note}
                   </p>
                 )}
-                {feature.desktopControl && (
-                  <p className="mt-1.5 text-xs text-gv-muted">
-                    {feature.desktopControl}
-                  </p>
+                {feature.desktopControl &&
+                  !(feature.id === "discord" && isTauri) && (
+                    <p className="mt-1.5 text-xs text-gv-muted">
+                      {feature.desktopControl}
+                    </p>
+                  )}
+                {feature.id === "discord" && (
+                  <DiscordPresenceControl entitled={enabled} />
                 )}
                 {feature.links && (
                   <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
