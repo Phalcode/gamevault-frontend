@@ -385,14 +385,21 @@ where
   I: IntoIterator<Item = S>,
   S: AsRef<str>,
 {
-  let args = application_args(args);
+  let raw: Vec<String> = args
+    .into_iter()
+    .map(|arg| arg.as_ref().to_string())
+    .collect();
+  // `parse_args` strips the executable itself. Strip a separate copy here for
+  // the URL/minimized inspection; stripping the original and passing it on
+  // removed the first real argument and made verbs look like a bare relaunch.
+  let args = application_args(&raw);
   let minimized = explicit_minimized(&args);
   if let Some(url) = args.iter().find(|arg| arg.contains("gamevault:")) {
     if let Some((_, info)) = parse_link(url) {
       return focus_for(&info, minimized);
     }
   }
-  match parse_args(args) {
+  match parse_args(&raw) {
     InteropRequest::Link { focus, .. } => focus,
     InteropRequest::Help { .. } | InteropRequest::Version => false,
     InteropRequest::None => true,
@@ -977,6 +984,10 @@ mod tests {
     ]));
     assert!(should_focus(["gamevault.exe"]));
     assert!(!should_focus(["gamevault.exe", "version"]));
+    // Verbs must not be mistaken for a bare relaunch after the executable was
+    // stripped twice.
+    assert!(!should_focus(["gamevault.exe", "start", "--gameid=3"]));
+    assert!(should_focus(["gamevault.exe", "show", "--gameid=3"]));
   }
 
   #[test]
