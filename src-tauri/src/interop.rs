@@ -8,7 +8,9 @@
 //! pipe can return a value; `query` actions are answered by the webview through
 //! the query bridge below.
 
+#[cfg(windows)]
 use std::collections::HashMap;
+#[cfg(windows)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -17,10 +19,12 @@ use tauri::{Emitter, Manager};
 /// Emitted when new links were queued; the webview drains the queue.
 pub(crate) const WAKE_EVENT: &str = "interop-link-available";
 /// Emitted for a pipe query; the webview answers with `interop_query_response`.
+#[cfg(windows)]
 pub(crate) const QUERY_EVENT: &str = "interop-query";
 
 #[cfg(windows)]
 const PIPE_PATH: &str = r"\\.\pipe\GameVault";
+#[cfg(windows)]
 const QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 #[cfg(windows)]
 const PIPE_READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -130,7 +134,8 @@ fn parse_link(raw: &str) -> Option<(String, LinkInfo)> {
 /// Whether the action should bring the window to the foreground.
 fn focus_for(info: &LinkInfo, minimized_override: Option<bool>) -> bool {
   match minimized_override.or(info.minimized) {
-    Some(value) => value,
+    // `minimized` describes the window, `focus` the action: they are inverse.
+    Some(minimized) => !minimized,
     None => !matches!(info.action.as_str(), "start" | "query"),
   }
 }
@@ -577,13 +582,16 @@ pub(crate) fn show_meta_dialog(app: &tauri::AppHandle, request: InteropRequest, 
 
 // ── Query bridge ────────────────────────────────────────────────────────────
 
+#[cfg(windows)]
 struct QueryState {
   next_id: AtomicU64,
   pending: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<String>>>,
 }
 
+#[cfg(windows)]
 static QUERY_STATE: OnceLock<QueryState> = OnceLock::new();
 
+#[cfg(windows)]
 fn query_state() -> &'static QueryState {
   QUERY_STATE.get_or_init(|| QueryState {
     next_id: AtomicU64::new(1),
@@ -591,6 +599,7 @@ fn query_state() -> &'static QueryState {
   })
 }
 
+#[cfg(windows)]
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct QueryEvent {
@@ -599,6 +608,7 @@ struct QueryEvent {
   game_id: Option<i64>,
 }
 
+#[cfg(windows)]
 async fn ask_webview(app: &tauri::AppHandle, query: &str, game_id: Option<i64>) -> String {
   let state = query_state();
   let id = state.next_id.fetch_add(1, Ordering::Relaxed);
@@ -625,6 +635,7 @@ async fn ask_webview(app: &tauri::AppHandle, query: &str, game_id: Option<i64>) 
   }
 }
 
+#[cfg(windows)]
 #[tauri::command]
 pub(crate) fn interop_query_response(id: u64, value: String) {
   let sender = query_state()
@@ -637,9 +648,18 @@ pub(crate) fn interop_query_response(id: u64, value: String) {
   }
 }
 
+/// The pipe (and therefore queries) only exists on Windows. Keep the command
+/// callable so the frontend bridge does not need platform conditionals.
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) fn interop_query_response(id: u64, value: String) {
+  let _ = (id, value);
+}
+
 // ── Named pipe ──────────────────────────────────────────────────────────────
 
 /// Handles one pipe message. Returns a response line for queries.
+#[cfg(windows)]
 async fn handle_pipe_message(app: &tauri::AppHandle, message: &str) -> Option<String> {
   let message = message.trim();
   if message.is_empty() {

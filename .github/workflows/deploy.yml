@@ -143,7 +143,11 @@ jobs:
   tauri:
     name: Build Tauri (${{ matrix.platform }})
     needs: release
-    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    # The build needs the release job's metadata (version, channel, commit,
+    # release ref) and uploads its assets to the release it created. Running on
+    # a skipped release passed empty outputs and failed on the Cargo version
+    # step, so require a successful release.
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ${{ matrix.os }}
 
     strategy:
@@ -267,7 +271,15 @@ jobs:
         run: node scripts/write-tauri-release-config.mjs src-tauri/tauri.release.conf.json src-tauri/tauri.release.generated.json
 
       - name: Write Cargo build version
-        run: node scripts/write-cargo-version.mjs src-tauri/Cargo.toml ${{ needs.release.outputs.build_version }}
+        shell: bash
+        env:
+          RELEASE_BUILD_VERSION: ${{ needs.release.outputs.build_version }}
+        run: |
+          if [ -z "$RELEASE_BUILD_VERSION" ]; then
+            echo "::error::The release job did not provide a build version."
+            exit 1
+          fi
+          node scripts/write-cargo-version.mjs src-tauri/Cargo.toml "$RELEASE_BUILD_VERSION"
 
       - name: Write AppStream metainfo
         run: node scripts/write-tauri-metainfo.mjs
