@@ -10,6 +10,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/context/AuthContext";
 import { useDeepLinks } from "@/hooks/useDeepLinks";
+import {
+  clearClientInstallQueueForTests,
+  takeClientInstallRequest,
+} from "@/utils/clientInstall";
 
 const mocks = vi.hoisted(() => ({
   auth: null as null | { access_token: string },
@@ -105,6 +109,7 @@ function LoginGate() {
 
 beforeEach(() => {
   sessionStorage.clear();
+  clearClientInstallQueueForTests();
   mocks.auth = { access_token: "token" };
   mocks.bootstrapping = false;
   mocks.takePendingInteropLinks.mockReset();
@@ -125,6 +130,7 @@ beforeEach(() => {
 
 afterEach(() => {
   sessionStorage.clear();
+  clearClientInstallQueueForTests();
 });
 
 describe("useDeepLinks", () => {
@@ -173,12 +179,30 @@ describe("useDeepLinks", () => {
 
     renderProbe();
     await waitFor(() =>
+      expect(screen.getByTestId("path").textContent).toBe("/downloads"),
+    );
+    expect(JSON.parse(screen.getByTestId("state").textContent || "{}")).toEqual(
+      {
+        fromDeepLink: true,
+      },
+    );
+    expect(takeClientInstallRequest()).toEqual({
+      gameId: 7,
+      versionId: 9,
+    });
+  });
+
+  it("opens the game page for install when the game is already installed", async () => {
+    mocks.findInstalledGameById.mockResolvedValue({ gameId: 7 });
+    mocks.takePendingInteropLinks
+      .mockResolvedValueOnce(["gamevault://install?gameid=7&versionid=9"])
+      .mockResolvedValue([]);
+
+    renderProbe();
+    await waitFor(() =>
       expect(screen.getByTestId("path").textContent).toBe("/library/7"),
     );
-    expect(JSON.parse(screen.getByTestId("state").textContent || "{}")).toEqual({
-      fromDeepLink: true,
-      autoInstall: { versionId: 9 },
-    });
+    expect(takeClientInstallRequest()).toBeNull();
   });
 
   it("launches an installed game for start links without navigating", async () => {
@@ -249,9 +273,9 @@ describe("useDeepLinks", () => {
     await waitFor(() =>
       expect(screen.getByTestId("path").textContent).toBe("/library/7"),
     );
-    expect(
-      JSON.parse(screen.getByTestId("state").textContent || "{}"),
-    ).toEqual({ fromDeepLink: true });
+    expect(JSON.parse(screen.getByTestId("state").textContent || "{}")).toEqual(
+      { fromDeepLink: true },
+    );
     expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   });
 
@@ -262,30 +286,31 @@ describe("useDeepLinks", () => {
 
     renderProbe();
     await waitFor(() =>
-      expect(screen.getByTestId("path").textContent).toBe("/library/7"),
+      expect(screen.getByTestId("path").textContent).toBe("/downloads"),
     );
-    expect(
-      JSON.parse(screen.getByTestId("state").textContent || "{}"),
-    ).toEqual({
-      fromDeepLink: true,
-      autoInstall: { versionId: null },
+    expect(JSON.parse(screen.getByTestId("state").textContent || "{}")).toEqual(
+      {
+        fromDeepLink: true,
+      },
+    );
+    expect(takeClientInstallRequest()).toEqual({
+      gameId: 7,
+      versionId: null,
     });
   });
 
   it("opens the game page when start has autoinstall disabled", async () => {
     mocks.takePendingInteropLinks
-      .mockResolvedValueOnce([
-        "gamevault://start?gameid=7&autoinstall=false",
-      ])
+      .mockResolvedValueOnce(["gamevault://start?gameid=7&autoinstall=false"])
       .mockResolvedValue([]);
 
     renderProbe();
     await waitFor(() =>
       expect(screen.getByTestId("path").textContent).toBe("/library/7"),
     );
-    expect(
-      JSON.parse(screen.getByTestId("state").textContent || "{}"),
-    ).toEqual({ fromDeepLink: true });
+    expect(JSON.parse(screen.getByTestId("state").textContent || "{}")).toEqual(
+      { fromDeepLink: true },
+    );
   });
 
   it("opens the settings with the uninstall request", async () => {
@@ -298,13 +323,13 @@ describe("useDeepLinks", () => {
     await waitFor(() =>
       expect(screen.getByTestId("path").textContent).toBe("/library/7"),
     );
-    expect(
-      JSON.parse(screen.getByTestId("state").textContent || "{}"),
-    ).toEqual({
-      fromDeepLink: true,
-      openSettings: true,
-      autoUninstall: true,
-    });
+    expect(JSON.parse(screen.getByTestId("state").textContent || "{}")).toEqual(
+      {
+        fromDeepLink: true,
+        openSettings: true,
+        autoUninstall: true,
+      },
+    );
   });
 
   it("parks an action while signed out and applies it after login", async () => {
@@ -316,7 +341,7 @@ describe("useDeepLinks", () => {
     const { rerender } = renderProbe();
     await waitFor(() =>
       expect(sessionStorage.getItem("gv_pending_deeplink")).toContain(
-        "\"install\"",
+        '"install"',
       ),
     );
     expect(screen.getByTestId("path").textContent).toBe("/library");
@@ -328,8 +353,12 @@ describe("useDeepLinks", () => {
       </MemoryRouter>,
     );
     await waitFor(() =>
-      expect(screen.getByTestId("path").textContent).toBe("/library/7"),
+      expect(screen.getByTestId("path").textContent).toBe("/downloads"),
     );
+    expect(takeClientInstallRequest()).toEqual({
+      gameId: 7,
+      versionId: 9,
+    });
   });
 
   it("drains new links when the native side wakes the webview", async () => {
@@ -342,7 +371,11 @@ describe("useDeepLinks", () => {
     mocks.listener?.();
 
     await waitFor(() =>
-      expect(screen.getByTestId("path").textContent).toBe("/library/7"),
+      expect(screen.getByTestId("path").textContent).toBe("/downloads"),
     );
+    expect(takeClientInstallRequest()).toEqual({
+      gameId: 7,
+      versionId: 9,
+    });
   });
 });

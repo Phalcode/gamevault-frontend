@@ -16,10 +16,15 @@ import {
 import { Media } from "@/components/Media";
 import CoverPlaceholder from "@/components/CoverPlaceholder";
 import { formatDecimal } from "@/utils/number";
+import {
+  estimateSecondsRemaining,
+  formatTimeRemaining,
+} from "@/utils/downloadFormat";
 import { isTauriApp } from "@/utils/tauri";
 import { PhaseSteps, type StepState } from "./PhaseSteps";
 import { PhaseDetail } from "./PhaseDetail";
 import { useInstallFlow } from "./useInstallFlow";
+import { canShowShortcutToggle } from "./shortcut-visibility";
 import {
   ArchiveBoxIcon,
   ArrowDownTrayIcon,
@@ -161,6 +166,9 @@ export function DownloadCard({
   const isExtracted = download.extractionStatus === "completed";
   const isFailed = download.status === "error" || download.status === "aborted";
   const installViewOpen = installState !== null;
+  const etaSeconds = estimateSecondsRemaining(download);
+  const etaText = etaSeconds === null ? "" : formatTimeRemaining(etaSeconds);
+  const showShortcutToggle = canShowShortcutToggle(download, isTauri);
 
   const handleExtract = async () => {
     const typedPassword = password.trim();
@@ -369,6 +377,14 @@ export function DownloadCard({
                       {formatSpeed(download.speedBps)}
                     </span>
                   )}
+                {etaText && (
+                  <span
+                    className="tabular-nums"
+                    title="Estimated time remaining"
+                  >
+                    {etaText} left
+                  </span>
+                )}
               </div>
             </div>
             <Badge color={status.color} className="shrink-0">
@@ -401,7 +417,7 @@ export function DownloadCard({
         />
       </div>
 
-      {isTauri && !isInstalled && !download.sourceFilesDeleted && (
+      {showShortcutToggle && (
         <div className="mt-3 flex items-center justify-between gap-4 rounded-xl border border-gv-line bg-gv-panel-soft px-3.5 py-3">
           <div className="min-w-0">
             <p className="text-sm font-medium text-gv-text">

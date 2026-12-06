@@ -1,11 +1,10 @@
 /**
  * Extra state passed with a `gamevault://` navigation that the game page must
- * act on once (auto install from the web handoff/CLI, or opening the settings
- * to run an uninstall request). Cleared from history after it was consumed.
+ * act on once (opening settings to run an uninstall request). Client installs
+ * are routed through the Downloads queue instead of this state.
  */
 export interface GameDeepLinkState {
   fromDeepLink?: boolean;
-  autoInstall?: { versionId: number | null };
   openSettings?: boolean;
   autoUninstall?: boolean;
 }

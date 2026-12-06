@@ -2,10 +2,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   computeSpeedBps,
+  estimateSecondsRemaining,
   formatBytes,
   formatKBps,
   formatLimit,
   formatSpeed,
+  formatTimeRemaining,
   getSkipAutoResumeIds,
   setSkipAutoResume,
 } from "./downloadFormat";
@@ -60,6 +62,55 @@ describe("computeSpeedBps", () => {
       { t: 2000, bytes: 200 },
     ];
     expect(computeSpeedBps(samples, 300, 2000)).toBe(200);
+  });
+});
+
+describe("estimateSecondsRemaining", () => {
+  it("estimates from the remaining bytes and current speed", () => {
+    expect(
+      estimateSecondsRemaining({
+        status: "downloading",
+        total: 1_000,
+        received: 400,
+        speedBps: 100,
+      }),
+    ).toBe(6);
+  });
+
+  it("returns null without enough information", () => {
+    const base = {
+      status: "downloading",
+      total: 1_000,
+      received: 400,
+      speedBps: 100,
+    };
+    expect(estimateSecondsRemaining({ ...base, status: "paused" })).toBeNull();
+    expect(estimateSecondsRemaining({ ...base, total: null })).toBeNull();
+    expect(estimateSecondsRemaining({ ...base, total: 0 })).toBeNull();
+    expect(estimateSecondsRemaining({ ...base, speedBps: 0 })).toBeNull();
+    expect(
+      estimateSecondsRemaining({ ...base, speedBps: undefined }),
+    ).toBeNull();
+    expect(estimateSecondsRemaining({ ...base, received: 1_000 })).toBeNull();
+    expect(estimateSecondsRemaining({ ...base, received: 1_200 })).toBeNull();
+  });
+});
+
+describe("formatTimeRemaining", () => {
+  it("formats seconds, minutes, hours and days compactly", () => {
+    expect(formatTimeRemaining(0)).toBe("0s");
+    expect(formatTimeRemaining(45)).toBe("45s");
+    expect(formatTimeRemaining(60)).toBe("1m");
+    expect(formatTimeRemaining(125)).toBe("2m 5s");
+    expect(formatTimeRemaining(3_600)).toBe("1h");
+    expect(formatTimeRemaining(3_725)).toBe("1h 2m");
+    expect(formatTimeRemaining(86_400)).toBe("1d");
+    expect(formatTimeRemaining(180_000)).toBe("2d 2h");
+  });
+
+  it("returns empty for invalid durations", () => {
+    expect(formatTimeRemaining(-1)).toBe("");
+    expect(formatTimeRemaining(NaN)).toBe("");
   });
 });
 

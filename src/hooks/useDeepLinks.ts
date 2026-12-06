@@ -2,16 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/context/AuthContext";
 import { useServerStatus } from "@/hooks/useServerStatus";
-import {
-  INTEROP_WAKE_EVENT,
-  takePendingInteropLinks,
-} from "@/lib/interop";
+import { INTEROP_WAKE_EVENT, takePendingInteropLinks } from "@/lib/interop";
 import { parseDeepLink, type DeepLinkAction } from "@/utils/deepLink";
 import type { GameDeepLinkState } from "@/utils/deepLinkState";
 import { findInstalledGameById } from "@/utils/installedGames";
 import { launchInstalledGameById } from "@/utils/launchInstalledGame";
 import { waitForPlusEntitlement } from "@/utils/plusEntitlement";
 import { serverIdentifiers } from "@/utils/serverIdentity";
+import { enqueueClientInstall } from "@/utils/clientInstall";
 import {
   consumePendingDeepLink,
   setPendingDeepLink,
@@ -210,6 +208,13 @@ export function useDeepLinks(): void {
     [location.pathname, navigate],
   );
 
+  const openDownloads = useCallback(() => {
+    navigate("/downloads", {
+      replace: location.pathname === "/",
+      state: { fromDeepLink: true },
+    });
+  }, [location.pathname, navigate]);
+
   /**
    * Install and uninstall calls are a GameVault+ feature (like in GameVault 1):
    * without an active subscription the checkout opens instead. Wait for the
@@ -255,12 +260,15 @@ export function useDeepLinks(): void {
             return;
           }
           if (action.autoInstall !== false) {
-            // Auto-install is a GameVault+ call; without it the game page is
-            // shown instead (GameVault 1 behaved the same way, without the
-            // checkout popup).
+            // Auto-install is a GameVault+ call. The download is started from
+            // the Downloads tab; without GameVault+ the game page is shown.
             const access = await waitForPlusEntitlement();
             if (access.active) {
-              openGame(action.gameId, { autoInstall: { versionId: null } });
+              enqueueClientInstall({
+                gameId: action.gameId,
+                versionId: null,
+              });
+              openDownloads();
             } else {
               openGame(action.gameId);
             }
@@ -279,9 +287,11 @@ export function useDeepLinks(): void {
             openGame(action.gameId);
             return;
           }
-          openGame(action.gameId, {
-            autoInstall: { versionId: action.versionId },
+          enqueueClientInstall({
+            gameId: action.gameId,
+            versionId: action.versionId,
           });
+          openDownloads();
           return;
         }
         case "uninstall": {
@@ -302,7 +312,14 @@ export function useDeepLinks(): void {
         }
       }
     },
-    [identities, location.pathname, navigate, openGame, requirePlusForClientCall],
+    [
+      identities,
+      location.pathname,
+      navigate,
+      openDownloads,
+      openGame,
+      requirePlusForClientCall,
+    ],
   );
 
   // Apply links in order once the session state is known.

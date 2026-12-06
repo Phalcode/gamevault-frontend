@@ -92,6 +92,72 @@ export function formatKBps(bps?: number): string {
   return `${formatTrimmedNumber(kb, precision(kb))} KB/s`;
 }
 
+export interface DownloadEtaInput {
+  status: string;
+  total: number | null;
+  received: number;
+  speedBps?: number;
+}
+
+/**
+ * Estimated seconds until the current download finishes.
+ *
+ * Returns null when there is not enough information to make an estimate or
+ * when the transfer is no longer actively downloading.
+ */
+export function estimateSecondsRemaining(
+  download: DownloadEtaInput,
+): number | null {
+  if (download.status !== "downloading") return null;
+  if (
+    download.total === null ||
+    !Number.isFinite(download.total) ||
+    download.total <= 0
+  ) {
+    return null;
+  }
+  if (
+    !Number.isFinite(download.received) ||
+    download.received < 0 ||
+    download.received >= download.total
+  ) {
+    return null;
+  }
+  if (
+    !Number.isFinite(download.speedBps) ||
+    download.speedBps === undefined ||
+    download.speedBps <= 0
+  ) {
+    return null;
+  }
+  return Math.ceil((download.total - download.received) / download.speedBps);
+}
+
+/** Compact, locale-independent duration for a download ETA. */
+export function formatTimeRemaining(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "";
+  const total = Math.max(0, Math.floor(seconds));
+  if (total < 60) return `${total}s`;
+
+  const minutes = Math.floor(total / 60);
+  const remainderSeconds = total % 60;
+  if (total < 3600) {
+    return remainderSeconds
+      ? `${minutes}m ${remainderSeconds}s`
+      : `${minutes}m`;
+  }
+
+  const hours = Math.floor(total / 3600);
+  const remainderMinutes = Math.floor((total % 3600) / 60);
+  if (total < 86400) {
+    return remainderMinutes ? `${hours}h ${remainderMinutes}m` : `${hours}h`;
+  }
+
+  const days = Math.floor(total / 86400);
+  const remainderHours = Math.floor((total % 86400) / 3600);
+  return remainderHours ? `${days}d ${remainderHours}h` : `${days}d`;
+}
+
 export function formatLimit(kbPerSec: number): string {
   if (!kbPerSec || kbPerSec <= 0) return "Unlimited";
   let { value: v, unit } = scaleDecimal(kbPerSec, 1000, [
