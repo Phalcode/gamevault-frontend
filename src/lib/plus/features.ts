@@ -6,7 +6,8 @@
  * a reason instead of pretending they work in a browser.
  */
 
-export type PlusFeatureId = "steam" | "discord" | "cloudSaves" | "playnite";
+export type PlusFeatureId =
+  "steam" | "discord" | "cloudSaves" | "playnite" | "themes";
 
 export interface PlusFeatureLink {
   label: string;
@@ -20,6 +21,7 @@ export interface PlusFeature {
   description: string;
   note?: string;
   desktopControl: string;
+  platforms?: "desktop" | "desktop-and-web";
   links?: PlusFeatureLink[];
 }
 
@@ -51,6 +53,16 @@ export const PLUS_FEATURES: PlusFeature[] = [
     note: "Requires GameVault Server with savefiles feature enabled.",
     desktopControl:
       "Cloud save sync and custom Ludusavi manifests are configured in the GameVault desktop app.",
+  },
+  {
+    id: "themes",
+    title: "Community themes",
+    docsUrl: "https://gamevau.lt/docs/gamevault-plus/themes",
+    description:
+      "Browse the community library or import a .gvtheme file and give GameVault an entirely new look. Themes only change colours, so they are safe to share and easy to edit.",
+    desktopControl:
+      "Import and manage themes under Settings → Appearance → Community themes.",
+    platforms: "desktop-and-web",
   },
   {
     id: "playnite",

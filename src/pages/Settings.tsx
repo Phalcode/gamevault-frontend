@@ -30,6 +30,7 @@ import {
 import { Button } from "@/components/tailwind/button";
 import { Listbox, ListboxLabel, ListboxOption } from "@tw/listbox";
 import ThemeSelect from "@/components/ThemeSelect";
+import { CommunityThemesControl } from "@/components/CommunityThemes";
 import ZoomControl from "@/components/ZoomControl";
 import StreamerModeToggle from "@/components/StreamerModeToggle";
 import BackButton from "@/components/BackButton";
@@ -280,6 +281,13 @@ const SETTINGS_SEARCH_INDEX: SearchableSetting[] = [
     description: "Choose light, dark, or follow your device",
     category: "appearance",
     keywords: ["theme", "dark", "light", "mode", "color"],
+  },
+  {
+    id: "appearance-community-themes",
+    title: "Community themes",
+    description: "Import and manage community theme files",
+    category: "appearance",
+    keywords: ["theme", "community", "gvtheme", "color", "colour", "import"],
   },
   {
     id: "appearance-zoom",
@@ -2517,6 +2525,21 @@ export default function Settings() {
                     </SettingsGroup>
 
                     <SettingsGroup
+                      id="setting-appearance-community-themes"
+                      className={rowHighlight("appearance-community-themes")}
+                    >
+                      <SettingsRow>
+                        <SettingsLabel
+                          title="Community themes"
+                          description="Import a .gvtheme file from the community. Community themes are a GameVault+ feature."
+                        />
+                        <div className="shrink-0">
+                          <CommunityThemesControl />
+                        </div>
+                      </SettingsRow>
+                    </SettingsGroup>
+
+                    <SettingsGroup
                       id="setting-appearance-zoom"
                       className={rowHighlight("appearance-zoom")}
                     >
@@ -2738,7 +2761,9 @@ export default function Settings() {
                       {isDesktopApp && (
                         <SettingsGroup
                           id="setting-developer-ignore-tls-errors"
-                          className={rowHighlight("developer-ignore-tls-errors")}
+                          className={rowHighlight(
+                            "developer-ignore-tls-errors",
+                          )}
                           caption="Certificates"
                         >
                           <SettingsRow>

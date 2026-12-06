@@ -2,6 +2,7 @@ import {
   BoltIcon,
   ChatBubbleLeftRightIcon,
   CloudArrowUpIcon,
+  PaintBrushIcon,
   PuzzlePieceIcon,
   RocketLaunchIcon,
 } from "@heroicons/react/24/outline";
@@ -18,6 +19,7 @@ const FEATURE_ICONS: Record<PlusFeatureId, typeof BoltIcon> = {
   discord: ChatBubbleLeftRightIcon,
   cloudSaves: CloudArrowUpIcon,
   playnite: PuzzlePieceIcon,
+  themes: PaintBrushIcon,
 };
 
 export function FeatureList({ enabled }: { enabled: boolean }) {
@@ -70,7 +72,11 @@ export function FeatureList({ enabled }: { enabled: boolean }) {
                       {feature.title}
                     </h3>
                   )}
-                  <Badge color="zinc">Desktop app only</Badge>
+                  <Badge color="zinc">
+                    {feature.platforms === "desktop-and-web"
+                      ? "Desktop and Web UI"
+                      : "Desktop app only"}
+                  </Badge>
                 </div>
                 <p className="mt-1 text-sm leading-6 text-gv-muted">
                   {feature.description}

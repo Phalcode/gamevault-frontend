@@ -40,8 +40,7 @@ export function publishPlusEntitlement(next: {
   publish({
     known: next.known,
     active: next.active,
-    checkoutUrl:
-      next.checkoutUrl || FALLBACK_PLUS_LINKS.checkoutWithPaywall,
+    checkoutUrl: next.checkoutUrl || FALLBACK_PLUS_LINKS.checkoutWithPaywall,
   });
 }
 
@@ -56,6 +55,17 @@ export function resetPlusEntitlement(): void {
 
 export function getPlusEntitlement(): PlusEntitlementSnapshot {
   return snapshot;
+}
+
+/**
+ * Subscribes to entitlement changes. The listener is called for every update,
+ * including the brief "unknown" snapshots while a plus check is starting.
+ */
+export function subscribePlusEntitlement(
+  listener: (next: PlusEntitlementSnapshot) => void,
+): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 /**

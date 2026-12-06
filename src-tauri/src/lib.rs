@@ -808,6 +808,8 @@ pub fn run() {
       settings::set_diagnostics_verbose,
       settings::get_ignore_tls_errors,
       settings::set_ignore_tls_errors,
+      settings::get_theme_state,
+      settings::set_theme_state,
       rendering::get_rendering_diagnostics,
       rendering::get_webkit_settings,
       rendering::set_webkit_smooth_scrolling,

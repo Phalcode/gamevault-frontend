@@ -56,9 +56,9 @@ const styles = {
   ],
   colors: {
     "dark/zinc": [
-      "text-white [--btn-bg:var(--color-gv-accent)] [--btn-border:var(--color-gv-accent-strong)] [--btn-hover-overlay:rgb(255_255_255_/_0.14)]",
-      "dark:text-white dark:[--btn-bg:var(--color-gv-accent)] dark:[--btn-hover-overlay:rgb(255_255_255_/_0.1)]",
-      "[--btn-icon:var(--color-white)]/80 data-active:[--btn-icon:var(--color-white)] data-hover:[--btn-icon:var(--color-white)]",
+      "text-gv-accent-text [--btn-bg:var(--color-gv-accent)] [--btn-border:var(--color-gv-accent-strong)] [--btn-hover-overlay:rgb(255_255_255_/_0.14)]",
+      "dark:text-gv-accent-text dark:[--btn-bg:var(--color-gv-accent)] dark:[--btn-hover-overlay:rgb(255_255_255_/_0.1)]",
+      "[--btn-icon:var(--color-gv-accent-text)]/80 data-active:[--btn-icon:var(--color-gv-accent-text)] data-hover:[--btn-icon:var(--color-gv-accent-text)]",
     ],
     light: [
       "text-gv-text [--btn-bg:var(--color-gv-panel-strong)] [--btn-border:var(--color-gv-line-strong)] [--btn-hover-overlay:rgb(255_255_255_/_0.08)] data-active:[--btn-border:var(--color-gv-accent-cool)] data-hover:[--btn-border:var(--color-gv-accent-cool)]",
@@ -86,8 +86,8 @@ const styles = {
       "[--btn-icon:var(--color-gv-accent-cool)] data-active:[--btn-icon:var(--color-gv-accent)] data-hover:[--btn-icon:var(--color-gv-accent)]",
     ],
     indigo: [
-      "text-white [--btn-hover-overlay:rgb(255_255_255_/_0.14)] [--btn-bg:var(--color-gv-accent)] [--btn-border:var(--color-gv-accent-strong)]",
-      "[--btn-icon:var(--color-white)]/80 data-active:[--btn-icon:var(--color-white)] data-hover:[--btn-icon:var(--color-white)]",
+      "text-gv-accent-text [--btn-hover-overlay:rgb(255_255_255_/_0.14)] [--btn-bg:var(--color-gv-accent)] [--btn-border:var(--color-gv-accent-strong)]",
+      "[--btn-icon:var(--color-gv-accent-text)]/80 data-active:[--btn-icon:var(--color-gv-accent-text)] data-hover:[--btn-icon:var(--color-gv-accent-text)]",
     ],
     cyan: [
       "text-cyan-950 [--btn-bg:var(--color-cyan-300)] [--btn-border:var(--color-cyan-400)]/80 [--btn-hover-overlay:var(--color-white)]/25",

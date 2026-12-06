@@ -12,7 +12,7 @@ import {
   DEMO_SERVER_URL,
   detectBackendServedWebUi,
 } from "@/utils/authConfig";
-import { applyTheme, getStoredTheme } from "@/utils/theme";
+import { previewBuiltInTheme, restoreStoredTheme } from "@/utils/theme";
 
 interface FormState {
   username?: string;
@@ -52,9 +52,8 @@ export function Register() {
   // reload here can't wipe the user's saved theme); restore the stored
   // preference on leave.
   useEffect(() => {
-    const stored = getStoredTheme();
-    applyTheme("system", false);
-    return () => applyTheme(stored, false);
+    previewBuiltInTheme("system");
+    return () => restoreStoredTheme();
   }, []);
 
   useEffect(() => {

@@ -40,7 +40,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Downloads = lazy(() => import("./pages/Downloads"));
 const GameVaultPlus = lazy(() => import("./pages/GameVaultPlus"));
-import { applyTheme, getStoredTheme } from "./utils/theme";
+import { applyTheme, getStoredTheme, initializeThemes } from "./utils/theme";
 import { applyZoom, getStoredZoom, registerZoomHotkeys } from "./utils/zoom";
 import { registerReloadHotkey } from "./utils/reload";
 import { registerStreamerModeHotkey } from "./utils/streamerMode";
@@ -86,8 +86,6 @@ async function reportWatchdogRecovery(): Promise<void> {
 if (isLaunchLogWindow) {
   createRoot(document.getElementById("root")!).render(<LaunchLogWindow />);
 } else {
-  // Apply stored theme immediately to prevent flash of wrong theme
-  applyTheme(getStoredTheme());
   // Apply persisted zoom level (native webview zoom in Tauri, CSS zoom on web)
   void applyZoom(getStoredZoom());
   void startMediaCacheMaintenance();
@@ -229,9 +227,11 @@ if (isLaunchLogWindow) {
       </StrictMode>,
     );
 
-  // Warm the translation cache and hide the app before the first paint when
-  // interface translation is active, so the initial screen is not English.
-  void prepareInterfaceTranslation()
-    .catch(() => undefined)
+  // Load community themes (native settings on desktop, localStorage on web),
+  // apply the effective theme, then warm the translation cache and hide the app
+  // before the first paint when interface translation is active.
+  void initializeThemes()
+    .catch(() => applyTheme(getStoredTheme()))
+    .then(() => prepareInterfaceTranslation().catch(() => undefined))
     .then(renderApp);
 }

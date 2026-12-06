@@ -18,7 +18,7 @@ import { Strong, Text, TextLink } from "@tw/text";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { useNavigate } from "react-router";
 import { Status } from "../api";
-import { applyTheme, getStoredTheme } from "@/utils/theme";
+import { previewBuiltInTheme, restoreStoredTheme } from "@/utils/theme";
 import { isTauriApp } from "@/utils/tauri";
 
 export function Login() {
@@ -49,9 +49,8 @@ export function Login() {
   // reload here can't wipe the user's saved theme); restore the stored
   // preference on leave.
   useEffect(() => {
-    const stored = getStoredTheme();
-    applyTheme("system", false);
-    return () => applyTheme(stored, false);
+    previewBuiltInTheme("system");
+    return () => restoreStoredTheme();
   }, []);
 
   const basicAuthAvailable =

@@ -26,6 +26,7 @@
   --color-gv-accent: #6d7cff;
   --color-gv-accent-strong: #8ea5ff;
   --color-gv-accent-cool: #4dbdff;
+  --color-gv-accent-text: #ffffff;
   --color-gv-success: #56d692;
   --color-gv-warning: #f1c56c;
   --color-gv-danger: #ef7373;
@@ -105,6 +106,16 @@
     --color-gv-accent: #5449c6;
     --color-gv-accent-strong: #413a92;
     --color-gv-accent-cool: #7468eb;
+    --color-gv-glow-a: color-mix(
+      in srgb,
+      var(--color-gv-accent) 12%,
+      transparent
+    );
+    --color-gv-glow-b: color-mix(
+      in srgb,
+      var(--color-gv-accent-cool) 14%,
+      transparent
+    );
     --color-gv-success: #188f5c;
     --color-gv-warning: #b17d19;
     --color-gv-danger: #d24747;
@@ -156,12 +167,12 @@
     background:
       radial-gradient(
         circle at top left,
-        rgba(84, 73, 198, 0.12) 0,
+        var(--color-gv-glow-a) 0,
         transparent 28%
       ),
       radial-gradient(
         circle at top right,
-        rgba(116, 104, 235, 0.14) 0,
+        var(--color-gv-glow-b) 0,
         transparent 24%
       ),
       linear-gradient(

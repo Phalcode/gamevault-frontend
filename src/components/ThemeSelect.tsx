@@ -1,4 +1,9 @@
-import { getStoredTheme, applyTheme, type ThemeMode } from "@/utils/theme";
+import {
+  applyTheme,
+  selectCustomTheme,
+  useThemeStore,
+  type ThemeMode,
+} from "@/utils/theme";
 import { trackEvent } from "@/utils/analytics";
 import {
   ComputerDesktopIcon,
@@ -6,7 +11,7 @@ import {
   SunIcon,
 } from "@heroicons/react/16/solid";
 import { Listbox, ListboxLabel, ListboxOption } from "@tw/listbox";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 const THEME_OPTIONS: {
   value: ThemeMode;
@@ -19,34 +24,53 @@ const THEME_OPTIONS: {
 ];
 
 export default function ThemeSelect({ className }: { className?: string }) {
-  const [theme, setTheme] = useState<ThemeMode>(getStoredTheme);
+  const { themes, effective, entitled } = useThemeStore();
+  const value =
+    effective.kind === "custom"
+      ? `custom:${effective.theme.id}`
+      : effective.mode;
+  const customThemes = useMemo(
+    () => (entitled === true ? themes : []),
+    [entitled, themes],
+  );
 
-  useEffect(() => {
-    if (theme === "system") {
-      const mq = window.matchMedia("(prefers-color-scheme: dark)");
-      const handler = () => applyTheme("system");
-      mq.addEventListener("change", handler);
-      return () => mq.removeEventListener("change", handler);
+  const handleChange = useCallback((next: string) => {
+    if (next.startsWith("custom:")) {
+      const id = next.slice("custom:".length);
+      void selectCustomTheme(id).then((applied) => {
+        if (applied) {
+          trackEvent("setting_changed", { key: "theme", value: "custom" });
+        }
+      });
+      return;
     }
-  }, [theme]);
-
-  const handleChange = useCallback((val: ThemeMode) => {
-    setTheme(val);
-    applyTheme(val);
-    trackEvent("setting_changed", { key: "theme", value: val });
+    applyTheme(next as ThemeMode);
+    trackEvent("setting_changed", { key: "theme", value: next });
   }, []);
 
   return (
     <Listbox
       name="theme"
-      value={theme}
+      value={value}
       onChange={handleChange}
       className={className}
     >
-      {THEME_OPTIONS.map((opt) => (
-        <ListboxOption key={opt.value} value={opt.value}>
-          <opt.icon className="size-4" />
-          <ListboxLabel>{opt.label}</ListboxLabel>
+      {THEME_OPTIONS.map((option) => (
+        <ListboxOption key={option.value} value={option.value}>
+          <option.icon className="size-4" />
+          <ListboxLabel>{option.label}</ListboxLabel>
+        </ListboxOption>
+      ))}
+      {customThemes.map((theme) => (
+        <ListboxOption key={theme.id} value={`custom:${theme.id}`}>
+          <span
+            aria-hidden="true"
+            className="size-4 shrink-0 rounded-full border border-gv-line"
+            style={{
+              background: `linear-gradient(135deg, ${theme.colors.background} 0 45%, ${theme.colors.accent} 55% 100%)`,
+            }}
+          />
+          <ListboxLabel>{theme.name}</ListboxLabel>
         </ListboxOption>
       ))}
     </Listbox>

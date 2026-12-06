@@ -830,7 +830,7 @@ export default function Library() {
                 <span>{showFilters ? "Hide filters" : "Filters"}</span>
                 {activeFilterCount > 0 && (
                   <span
-                    className="ml-1 inline-flex h-[1.125rem] min-w-[1.25rem] items-center justify-center rounded-full bg-gv-accent px-1 text-[0.65rem] font-bold leading-none text-white"
+                    className="ml-1 inline-flex h-[1.125rem] min-w-[1.25rem] items-center justify-center rounded-full bg-gv-accent px-1 text-[0.65rem] font-bold leading-none text-gv-accent-text"
                     aria-label={`${activeFilterCount} active filters`}
                   >
                     <span className="translate-y-[0.2em]">

@@ -86,6 +86,13 @@ pub(crate) struct AppSettings {
   /// reports separately (`steam_shortcuts::set_steam_shortcuts_entitled`).
   #[serde(default)]
   pub steam_shortcuts_enabled: bool,
+  /// User-imported community themes and the active theme selection.
+  ///
+  /// Frontend-owned JSON, kept here because the installer clears the webview's
+  /// localStorage on updates. The frontend validates the shape; the native side
+  /// only stores it and enforces a size limit.
+  #[serde(default)]
+  pub theme_state: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, Clone)]
@@ -380,4 +387,75 @@ pub(crate) async fn set_ignore_tls_errors(
   let mut settings = load_settings(&app);
   settings.ignore_tls_errors = enabled;
   save_settings(&app, &settings)
+}
+
+/// Largest theme state accepted from the frontend (about 100 themes).
+const MAX_THEME_STATE_BYTES: usize = 256 * 1024;
+
+fn validate_theme_state_size(state: &serde_json::Value) -> Result<(), String> {
+  let size = serde_json::to_vec(state)
+    .map_err(|error| format!("Failed to serialize theme state: {error}"))?
+    .len();
+  if size > MAX_THEME_STATE_BYTES {
+    return Err("The saved theme collection is too large.".to_string());
+  }
+  Ok(())
+}
+
+/// The user's imported community themes and selected theme.
+#[tauri::command]
+pub(crate) async fn get_theme_state(
+  app: tauri::AppHandle,
+) -> Option<serde_json::Value> {
+  load_settings(&app).theme_state
+}
+
+#[tauri::command]
+pub(crate) async fn set_theme_state(
+  app: tauri::AppHandle,
+  state: serde_json::Value,
+) -> Result<(), String> {
+  validate_theme_state_size(&state)?;
+  let mut settings = load_settings(&app);
+  settings.theme_state = Some(state);
+  save_settings(&app, &settings)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn theme_state_survives_settings_serialization() {
+    let mut settings = AppSettings::default();
+    settings.theme_state = Some(serde_json::json!({
+      "version": 1,
+      "themes": [{
+        "id": "theme-1",
+        "name": "Midnight",
+        "mode": "dark",
+        "importedAt": 1,
+        "colors": {
+          "background": "#0b1020",
+          "surface": "#131a2b",
+          "text": "#f2f6ff",
+          "muted": "#9aa8bd",
+          "accent": "#6d7cff",
+          "border": "#2a3650",
+          "onAccent": "#ffffff"
+        }
+      }],
+      "activeThemeId": "theme-1"
+    }));
+
+    let encoded = serde_json::to_string(&settings).expect("serialize settings");
+    let decoded: AppSettings = serde_json::from_str(&encoded).expect("deserialize settings");
+    assert_eq!(decoded.theme_state, settings.theme_state);
+  }
+
+  #[test]
+  fn theme_state_is_size_limited() {
+    let oversized = "x".repeat(MAX_THEME_STATE_BYTES + 1);
+    assert!(validate_theme_state_size(&serde_json::Value::String(oversized)).is_err());
+  }
 }
