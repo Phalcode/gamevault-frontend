@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   showAlert: vi.fn(async () => true),
   trackEvent: vi.fn(),
   navigateTo: vi.fn(),
+  serverUrl: "https://server.test",
   requestPlus: vi.fn(),
   loginPlus: vi.fn(),
   endPlusSession: vi.fn(async () => {}),
@@ -26,7 +27,7 @@ vi.mock("@/context/AlertDialogContext", () => ({
 }));
 
 vi.mock("@/context/AuthContext", () => ({
-  useAuth: () => ({ serverUrl: "https://server.test" }),
+  useAuth: () => ({ serverUrl: mocks.serverUrl }),
 }));
 
 vi.mock("@/utils/analytics", () => ({
@@ -155,6 +156,7 @@ afterEach(() => {
   mocks.requestPlus.mockReset();
   mocks.loginPlus.mockReset();
   mocks.endPlusSession.mockClear();
+  mocks.serverUrl = "https://server.test";
   mocks.setDiscordPresenceEntitled.mockClear();
   mocks.setSteamShortcutsEntitled.mockClear();
   mocks.publishPlusEntitlement.mockClear();
@@ -577,6 +579,19 @@ describe("GameVaultPlusProvider", () => {
 
     view.unmount();
     expect(mocks.resetPlusEntitlement).toHaveBeenCalled();
+  });
+
+  it("does not report a definitive inactive state before the server is known", async () => {
+    enterDesktop();
+    mocks.serverUrl = "";
+    renderProvider();
+
+    await waitFor(() =>
+      expect(mocks.publishPlusEntitlement).toHaveBeenCalled(),
+    );
+    for (const [snapshot] of mocks.publishPlusEntitlement.mock.calls) {
+      expect(snapshot.known).toBe(false);
+    }
   });
 
   it("leaves the Discord presence alone on the web build", async () => {

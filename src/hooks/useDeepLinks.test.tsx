@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+  MemoryRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAuth } from "@/context/AuthContext";
 import { useDeepLinks } from "@/hooks/useDeepLinks";
 
 const mocks = vi.hoisted(() => ({
@@ -89,6 +96,13 @@ function renderProbe() {
   );
 }
 
+/** Mimics `RedirectIfAuth` on the login route. */
+function LoginGate() {
+  const { auth, bootstrapping } = useAuth();
+  if (bootstrapping) return null;
+  return auth ? <Navigate to="/library" replace /> : <div>login</div>;
+}
+
 beforeEach(() => {
   sessionStorage.clear();
   mocks.auth = { access_token: "token" };
@@ -114,6 +128,44 @@ afterEach(() => {
 });
 
 describe("useDeepLinks", () => {
+  it("keeps a cold-start show link after the login redirect", async () => {
+    mocks.auth = null;
+    mocks.bootstrapping = true;
+    mocks.takePendingInteropLinks
+      .mockResolvedValueOnce(["gamevault://show?gameid=3585"])
+      .mockResolvedValue([]);
+
+    const makeTree = () => (
+      <MemoryRouter initialEntries={["/"]}>
+        <Probe />
+        <Routes>
+          <Route index element={<LoginGate />} />
+          <Route path="/library" element={null} />
+          <Route path="/library/:id" element={null} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(makeTree());
+
+    // Let the native queue drain while the session is still being restored.
+    await waitFor(() =>
+      expect(mocks.takePendingInteropLinks).toHaveBeenCalled(),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Stored session restored: RedirectIfAuth navigates "/" -> /library in the
+    // same commit in which the queued link becomes applicable.
+    mocks.auth = { access_token: "token" };
+    mocks.bootstrapping = false;
+    rerender(makeTree());
+
+    await waitFor(() =>
+      expect(screen.getByTestId("path").textContent).toBe("/library/3585"),
+    );
+  });
+
   it("applies an install link handed over by the client API queue", async () => {
     mocks.takePendingInteropLinks
       .mockResolvedValueOnce(["gamevault://install?gameid=7&versionid=9"])

@@ -336,6 +336,16 @@ export function useDeepLinks(): void {
       return;
     }
 
+    // The login entry is wrapped in `RedirectIfAuth`, which replaces "/" with
+    // /library as soon as a stored session is restored. Applying the action
+    // right now would be overwritten by that redirect — a cold-start CLI/URI
+    // link then lands on the library instead of the requested game. Park it
+    // until the app left the login entry; the pending effect below applies it.
+    if (location.pathname === "/") {
+      setPendingDeepLink(action);
+      return;
+    }
+
     if (action.kind === "show") {
       const now = Date.now();
       if (

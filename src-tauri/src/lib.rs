@@ -30,6 +30,10 @@ mod plus;
 mod discord_presence;
 mod steam_shortcuts;
 mod interop;
+#[cfg(windows)]
+mod win_registry;
+#[cfg(all(debug_assertions, windows))]
+mod dev_deep_link;
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -576,8 +580,17 @@ pub fn run() {
       #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
       {
         use tauri_plugin_deep_link::DeepLinkExt;
-        if let Err(error) = app.deep_link().register_all() {
-          log::warn!("failed to register deep link schemes: {error}");
+        // A Windows dev build must not replace the handler of an installed
+        // GameVault: cold-start links would then open the dev console and an
+        // unreachable Vite URL after the dev session ended.
+        #[cfg(all(debug_assertions, windows))]
+        let should_register = dev_deep_link::should_register_dev_scheme();
+        #[cfg(target_os = "linux")]
+        let should_register = true;
+        if should_register {
+          if let Err(error) = app.deep_link().register_all() {
+            log::warn!("failed to register deep link schemes: {error}");
+          }
         }
       }
 

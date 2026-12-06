@@ -84,10 +84,18 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
   // The desktop app reaches the server through its native client, which needs
   // a connected server. The web app always talks to its own origin.
   const desktopReady = !isDesktop || Boolean(serverUrl);
+  // Identity of the plus state currently being checked. The entitlement is only
+  // "known" after a check for this exact server finished, so neither the
+  // no-server start nor the loading transition reports a false "inactive".
+  const serverKey = isDesktop ? (serverUrl ?? "") : "web";
+  const [checkedKey, setCheckedKey] = useState<string | null>(null);
   const [state, setState] = useState<PlusState>(() =>
     desktopReady ? UNAVAILABLE_PLUS_STATE : noServerState(),
   );
   const [loading, setLoading] = useState(desktopReady);
+  // Only a completed check for this exact server makes the entitlement known.
+  const entitlementReady =
+    serverKey !== "" && checkedKey === serverKey && !loading;
   const [busy, setBusy] = useState<PlusBusyAction>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -142,10 +150,13 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
         }
         setActionError("Couldn't load your GameVault+ subscription.");
       } finally {
-        if (!silent && mountedRef.current) setLoading(false);
+        if (!silent && mountedRef.current && !signal?.aborted) {
+          setLoading(false);
+          setCheckedKey(serverKey);
+        }
       }
     },
-    [isDesktop, serverUrl],
+    [isDesktop, serverKey, serverUrl],
   );
 
   useEffect(() => {
@@ -160,10 +171,10 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
 
   // Native GameVault+ consumers (Discord presence, Steam library sync) run only
   // while the subscription is active; this is the only place the desktop app
-  // learns that. Waiting for the load avoids reporting a pre-load "inactive"
-  // that would clear the Steam shortcuts on every app start.
+  // learns that. Wait for a completed check for the current server so neither
+  // the no-server start nor the loading transition reports a false "inactive".
   useEffect(() => {
-    if (!isDesktop || loading) return;
+    if (!isDesktop || !entitlementReady) return;
     const entitled = isActiveSubscription(state);
     void Promise.all([
       setDiscordPresenceEntitled(entitled),
@@ -171,18 +182,18 @@ export function GameVaultPlusProvider({ children }: { children: ReactNode }) {
     ]).catch(() => {
       /* the native side keeps its previous gate; nothing to surface here */
     });
-  }, [isDesktop, loading, state]);
+  }, [isDesktop, entitlementReady, state]);
 
   // The client API handler (CLI/URI/pipe install and uninstall) is mounted
   // outside this provider, so the subscription state is published in a small
   // global store instead of threading the provider through the whole app.
   useEffect(() => {
     publishPlusEntitlement({
-      known: !loading,
-      active: isActiveSubscription(state),
+      known: entitlementReady,
+      active: entitlementReady && isActiveSubscription(state),
       checkoutUrl: state.links?.checkoutWithPaywall,
     });
-  }, [loading, state]);
+  }, [entitlementReady, state]);
 
   useEffect(() => () => resetPlusEntitlement(), []);
 

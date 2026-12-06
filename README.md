@@ -100,6 +100,15 @@ pnpm dev            # web app on http://localhost:5173, proxies /api/plus
 pnpm tauridev       # desktop app against the same backend
 ```
 
+On Windows a dev build does not replace the `gamevault://` handler of an
+installed GameVault, so cold-start links keep opening the installed app
+(otherwise the scheme would point at `target\debug\app.exe` after the dev
+session, opening a console and the unavailable Vite URL). To test OS-level
+deep links against the dev build, start it with
+`GAMEVAULT_FORCE_DEV_DEEPLINK=1` — this overwrites the user registration while
+it runs. Alternatively, launch `target\debug\app.exe "gamevault://..."` while
+the dev app is running; the URL is forwarded to it.
+
 The broker URL is a Phalcode constant. For local work or an internal test
 deployment against the test broker, the backend accepts an optional
 `GAMEVAULT_PLUS_BROKER_URL` override; operators never need to set it.

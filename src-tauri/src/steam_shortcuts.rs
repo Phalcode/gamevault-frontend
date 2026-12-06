@@ -362,47 +362,15 @@ fn linux_steam_candidates(home: &Path) -> Vec<PathBuf> {
 
 #[cfg(target_os = "windows")]
 fn windows_steam_root() -> Option<PathBuf> {
-  use std::ptr;
-  use winapi::shared::minwindef::{BYTE, DWORD, HKEY};
-  use winapi::um::winnt::{KEY_READ, REG_SZ};
-  use winapi::um::winreg::{
-    RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
-  };
-
-  /// Reads a named string value from `subkey`.
-  unsafe fn read_value_string(hive: HKEY, subkey: &str, value: &str) -> Option<String> {
-    let wide: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
-    let value_wide: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut key: HKEY = ptr::null_mut();
-    if RegOpenKeyExW(hive, wide.as_ptr(), 0, KEY_READ, &mut key) != 0 {
-      return None;
-    }
-    let mut buffer = [0u16; 2048];
-    let mut kind: DWORD = 0;
-    let mut size: DWORD = (buffer.len() * std::mem::size_of::<u16>()) as DWORD;
-    let status = RegQueryValueExW(
-      key,
-      value_wide.as_ptr(),
-      ptr::null_mut(),
-      &mut kind,
-      buffer.as_mut_ptr() as *mut BYTE,
-      &mut size,
-    );
-    RegCloseKey(key);
-    if status != 0 || kind != REG_SZ {
-      return None;
-    }
-    let chars = (size as usize / std::mem::size_of::<u16>()).saturating_sub(1);
-    String::from_utf16(&buffer[..chars.min(buffer.len())]).ok()
-  }
+  use crate::win_registry::{read_string_value, RegistryHive};
 
   let mut candidates = Vec::new();
-  for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+  for hive in [RegistryHive::LocalMachine, RegistryHive::CurrentUser] {
     for subkey in [
       "SOFTWARE\\WOW6432Node\\Valve\\Steam",
       "SOFTWARE\\Valve\\Steam",
     ] {
-      if let Some(value) = unsafe { read_value_string(hive, subkey, "InstallPath") } {
+      if let Some(value) = read_string_value(hive, subkey, "InstallPath") {
         candidates.push(PathBuf::from(value));
       }
     }
