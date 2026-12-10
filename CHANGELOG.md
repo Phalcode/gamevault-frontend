@@ -4,6 +4,7 @@
 
 ### Changes
 
+- [#17](https://github.com/Phalcode/gamevault-frontend/issues/17) Library covers now show the install type when the game has a clear setup or portable type.
 - GameVault+ is available on every GameVault server and cannot be switched off by a server setting. Phalcode login and subscription control access; sign in, check the subscription, recheck it, manage billing or subscribe from the GameVault+ tab.
 - GameVault+ sign-in now uses the central Phalcode login broker. A valid subscription is cached on the server, so the GameVault+ page keeps working while the server is offline or after a restart.
 - GameVault+ sign-in closes its window after the handoff and refreshes the tab that opened it. Previously the sign-in window could end up on the GameVault+ page while the original tab still showed "Sign-in was cancelled".
@@ -34,6 +35,7 @@
 
 ### Thanks
 
+- @Techfreakssm
 - @ChrisS85
 - @utlilb
 - @MoSattler
