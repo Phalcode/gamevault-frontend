@@ -20,6 +20,7 @@
 - [#95](https://github.com/Phalcode/gamevault-frontend/issues/95) Installed games from every server now stay visible and playable when connected to another server, labelled "From other Server" with the origin URL in the tooltip and Game Settings. Their installation and launch options remain available, while installed markers only apply to games actually installed on the current server, even when game IDs collide.
 - Playtime from games installed from another server is now collected while connected elsewhere and sent to the game's own server the next time you connect to it.
 - Fixed the Windows desktop app crashing right after launch on current Windows 11 builds.
+- [#101](https://github.com/Phalcode/gamevault-frontend/issues/101) Fixed the desktop app staying in Offline Mode after the server becomes reachable again.
 - SSO login in the web UI now runs in the window you started from instead of a popup. The popup could complete the login on its own while the original window stayed on the login form, and the reload that followed could end with "Your session has expired" right after signing in.
 - Fixed SSO login in the desktop app when the identity provider runs its own login popup, like Authentik's Plex source. The app now allows those popups instead of silently blocking them, so the login can finish.
 - [#94](https://github.com/Phalcode/gamevault-frontend/issues/94) Fixed games not starting on macOS and Linux when they come from ZIP or 7z archives or from a single compressed file like an `.AppImage.gz`. Extraction and installation dropped the executable permission of their programs, so a macOS app failed with "The application can't be opened".
@@ -37,6 +38,7 @@
 - @ChrisS85
 - @utlilb
 - @MoSattler
+- @Cline-Negatrev
 - @an7hrax.se
 - @kengurugames
 
