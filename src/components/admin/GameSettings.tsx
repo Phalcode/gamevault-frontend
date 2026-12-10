@@ -21,6 +21,7 @@ import { formatBytes } from "@/utils/downloadFormat";
 import type { GameVaultConfig } from "@/models/gamevaultconfig";
 import { useAuth } from "@/context/AuthContext";
 import { useAlertDialog } from "@/context/AlertDialogContext";
+import { LaunchExecutableSelect } from "./LaunchExecutableSelect";
 import { useServerStatus } from "@/hooks/useServerStatus";
 import { useUmu, type UmuStatusInfo } from "@/context/UmuContext";
 import { isWindowsExecutablePath } from "@/components/downloads/install-utils";
@@ -4275,26 +4276,11 @@ export function GameSettings({
                                 )}
                               </div>
                             ) : (
-                              <Listbox
-                                name="launchExe"
+                              <LaunchExecutableSelect
+                                executables={launchExecutables}
                                 value={selectedLaunchExe}
-                                onChange={(v: any) =>
-                                  setSelectedLaunchExe(String(v))
-                                }
-                              >
-                                <ListboxOption value="">
-                                  <ListboxLabel>
-                                    -- Select executable --
-                                  </ListboxLabel>
-                                </ListboxOption>
-                                {launchExecutables.map((exe) => (
-                                  <ListboxOption key={exe} value={exe}>
-                                    <ListboxLabel>
-                                      <span translate="no">{exe}</span>
-                                    </ListboxLabel>
-                                  </ListboxOption>
-                                ))}
-                              </Listbox>
+                                onChange={setSelectedLaunchExe}
+                              />
                             )}
                             {launchScanTruncated && (
                               <p className="mt-1.5 text-xs text-gv-warning">

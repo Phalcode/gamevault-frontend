@@ -26,6 +26,7 @@
 - [#93](https://github.com/Phalcode/gamevault-frontend/issues/93) Fixed the umu setup overlay staying on screen after an installer on Linux exited, and installer failures now show an Install Failed status with a "View launch log" button so you can see what went wrong and retry.
 - Game names stay untranslated in game settings, bookmarks, alerts and notifications.
 - Long game names in Game Settings now stay within the sidebar instead of overlapping its content.
+- [#73](https://github.com/Phalcode/gamevault-frontend/issues/73) Copy the selected launch executable path from Game Settings.
 - YouTube links opened from embedded videos now open in the system browser.
 - Filter dialogs now show how many items match the current search.
 - Downloads now trust the certificates that are installed in the operating system, so a server behind a reverse proxy with a certificate from an internal or private certificate authority works again instead of failing with "error sending request for url". Logging in already worked because only the download itself validated certificates on its own.
@@ -37,6 +38,7 @@
 - @ChrisS85
 - @utlilb
 - @MoSattler
+- @Phoenix-Grand
 - @an7hrax.se
 - @kengurugames
 
