@@ -39,6 +39,15 @@ const OfflineCtx = createContext<OfflineContextValue>({
   setForceOffline: () => {},
 });
 
+async function checkServerReachability(serverUrl: string) {
+  const response = await fetch(`${serverUrl}/api/status`, {
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    throw new Error(`GameVault status request failed: HTTP ${response.status}`);
+  }
+}
+
 // ── Provider ─────────────────────────────────────────────────────────────────
 
 export function OfflineProvider({ children }: { children: ReactNode }) {
@@ -111,9 +120,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       }
       const generation = offlineGenerationRef.current;
       try {
-        await fetch(`${serverUrl}/api/status`, {
-          signal: AbortSignal.timeout(8000),
-        });
+        await checkServerReachability(serverUrl);
         if (!active || generation !== offlineGenerationRef.current) return;
         if (!isOnlineRef.current) {
           // Transition: offline → online
@@ -133,7 +140,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         );
       } catch {
         if (!active || generation !== offlineGenerationRef.current) return;
-        // Network error — server unreachable
+        // No successful status response — server unavailable
         if (isOnlineRef.current) {
           console.log("[offline] transition: ONLINE → OFFLINE");
           offlineSinceRef.current = Date.now();
@@ -189,9 +196,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     if (!serverUrl || forceOffline) return;
     const generation = offlineGenerationRef.current;
     setIsChecking(true);
-    fetch(`${serverUrl}/api/status`, {
-      signal: AbortSignal.timeout(8000),
-    })
+    checkServerReachability(serverUrl)
       .then(() => {
         if (generation !== offlineGenerationRef.current) return;
         setIsOnline(true);

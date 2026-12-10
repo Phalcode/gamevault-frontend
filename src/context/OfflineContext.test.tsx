@@ -49,6 +49,43 @@ describe("OfflineProvider", () => {
     expect(onReconnect).toHaveBeenCalledTimes(1);
   });
 
+  it("stays offline until the status endpoint returns a successful HTTP response", async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Network unavailable"))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+
+    const { result } = renderHook(useOnlineStatus, {
+      wrapper: OfflineProvider,
+    });
+    const onReconnect = vi.fn();
+    result.current.onReconnect(onReconnect);
+    await act(async () => {});
+    expect(result.current.isOnline).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(result.current.isOnline).toBe(false);
+    expect(result.current.lastOnlineAt).toBeNull();
+
+    await act(async () => {
+      result.current.checkNow();
+    });
+    expect(result.current.isOnline).toBe(false);
+    expect(result.current.lastOnlineAt).toBeNull();
+    expect(onReconnect).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(result.current.isOnline).toBe(true);
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores in-flight status responses when forced offline is enabled", async () => {
     const pending: Array<(response: Response) => void> = [];
     vi.stubGlobal(

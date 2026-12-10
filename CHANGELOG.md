@@ -38,9 +38,9 @@
 - @ChrisS85
 - @utlilb
 - @MoSattler
-- @Cline-Negatrev
 - @an7hrax.se
 - @kengurugames
+- @Cline-Negatrev
 
 ## 17.2.0
 
