@@ -409,12 +409,18 @@ export function GameSettings({
   );
 
   const openImageSearch = useCallback(
-    async (searchTerms: string) => {
+    async (
+      searchTerms: string,
+      provider: "google" | "steamgriddb" = "google",
+    ) => {
       const gameTitle =
         workingGame.metadata?.title || workingGame.title || "Game";
-      const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(
-        `${gameTitle} ${searchTerms}`,
-      )}&tbm=isch`;
+      const searchUrl =
+        provider === "steamgriddb"
+          ? `https://www.steamgriddb.com/search/grids?term=${encodeURIComponent(gameTitle)}`
+          : `https://www.google.com/search?q=${encodeURIComponent(
+              `${gameTitle} ${searchTerms}`,
+            )}&tbm=isch`;
 
       try {
         if (isTauri) {
@@ -2770,7 +2776,18 @@ export function GameSettings({
                         className="w-full"
                       >
                         <MagnifyingGlassIcon className="w-4 h-4" />
-                        Find Images
+                        Find Images on Google
+                      </Button>
+                      <Button
+                        type="button"
+                        color="zinc"
+                        onClick={() =>
+                          void openImageSearch("Game Box Art", "steamgriddb")
+                        }
+                        className="w-full"
+                      >
+                        <MagnifyingGlassIcon className="w-4 h-4" />
+                        Find Covers on SteamGridDB
                       </Button>
                     </div>
                     {/* Background zone */}
