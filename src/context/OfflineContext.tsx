@@ -40,8 +40,13 @@ const OfflineCtx = createContext<OfflineContextValue>({
 });
 
 async function checkServerReachability(serverUrl: string) {
+  // The status probe must always hit the network. WebView2 can hold a broken
+  // disk-cache entry for this exact URL, which failed every request until the
+  // cache was wiped manually (#101). Status responses are telemetry, never
+  // worth serving from cache.
   const response = await fetch(`${serverUrl}/api/status`, {
     signal: AbortSignal.timeout(8000),
+    cache: "no-store",
   });
   if (!response.ok) {
     throw new Error(`GameVault status request failed: HTTP ${response.status}`);

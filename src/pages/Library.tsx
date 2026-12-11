@@ -1,4 +1,5 @@
 import GameCard from "@/components/GameCard";
+import { OfflineBanner } from "@/components/OfflineBanner";
 import { useAuth } from "@/context/AuthContext";
 import { BookmarkFilter, EarlyAccessFilter, useGames } from "@/hooks/useGames";
 import { useScrollRestoration } from "@/hooks/useScrollRestoration";
@@ -1260,11 +1261,7 @@ export default function Library() {
 
         {/* Server Games Section */}
         {isTauri && !isOnline ? (
-          <div className="surface-panel-soft rounded-3xl p-8 text-sm text-gv-muted text-center">
-            <p className="font-semibold text-gv-text mb-2">Offline Mode</p>
-            <p>Server games are unavailable while offline.</p>
-            <p className="mt-1">Installed games remain fully playable above.</p>
-          </div>
+          <OfflineBanner />
         ) : isTauri ? (
           <SectionExpander
             title={`Server Games (${games.length} of ${count ?? 0})`}

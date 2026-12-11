@@ -36,6 +36,10 @@ describe("OfflineProvider", () => {
     result.current.onReconnect(onReconnect);
     await act(async () => {});
     expect(result.current.isOnline).toBe(false);
+    expect(fetch).toHaveBeenCalledWith(
+      "https://gamevault.test/api/status",
+      expect.objectContaining({ cache: "no-store" }),
+    );
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_000);
