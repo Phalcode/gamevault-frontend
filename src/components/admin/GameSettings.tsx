@@ -218,6 +218,11 @@ export function GameSettings({
   const { info: serverInfo } = useServerStatus();
   const { showAlert } = useAlertDialog();
   const isAdmin = Number(user?.role) >= Number(GamevaultUserRoleEnum._3);
+  // Editors ("mods") may already change game metadata on the server — the
+  // minimum role of PUT /api/games/:game_id is EDITOR — so they get the
+  // "set for all users" action too.
+  const canManageGameMetadata =
+    Number(user?.role) >= Number(GamevaultUserRoleEnum._2);
   const installedOnly = !!installedGameOverride;
   const [activeTab, setActiveTab] = useState<TabKey>(
     installedOnly ? "installation" : "images",
@@ -326,6 +331,7 @@ export function GameSettings({
   );
   const [makingExecutable, setMakingExecutable] = useState(false);
   const [creatingShortcut, setCreatingShortcut] = useState(false);
+  const [settingLaunchExeForAll, setSettingLaunchExeForAll] = useState(false);
   const [launchParams, setLaunchParams] = useState<string>("");
   const [launchAsAdmin, setLaunchAsAdmin] = useState<boolean>(false);
   const [umuGameId, setUmuGameId] = useState<string>("");
@@ -785,6 +791,75 @@ export function GameSettings({
     authFetch,
     showAlert,
   ]);
+
+  /**
+   * Stores the selected executable in the game metadata, so every user of this
+   * server receives it as the default launch executable. Editor/Admin only: the
+   * button is not rendered for other users and the server rejects metadata edits
+   * below that role.
+   */
+  const handleSetLaunchExeForAllUsers = useCallback(
+    async (exe: string) => {
+      if (!canManageGameMetadata || !exe) return;
+
+      const confirmed = await showAlert({
+        title: "Set this executable for all users?",
+        description: `"${exe}" becomes the default launch executable of this game for everyone on this server. Users can still choose a different one in their own client settings.`,
+        affirmativeText: "Set for all users",
+        negativeText: "Cancel",
+      });
+      if (!confirmed) return;
+
+      setSettingLaunchExeForAll(true);
+      try {
+        const base = serverUrl?.replace(/\/+$/, "");
+        if (!base) throw new Error("Missing server URL");
+
+        const res = await authFetch(`${base}/api/games/${workingGame.id}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            user_metadata: { launch_executable: exe },
+          }),
+        });
+
+        if (!res.ok) {
+          throw new Error(
+            await getErrorMessage(
+              res,
+              "The server could not save the launch executable.",
+            ),
+          );
+        }
+
+        const updatedGame = await res.json();
+        setFullGame(updatedGame);
+        onGameUpdated?.(updatedGame);
+        emitGameUpdated(updatedGame);
+
+        await showAlert({ title: "Launch executable updated for all users." });
+      } catch (e: any) {
+        await showAlert({
+          title: "Could not update the launch executable",
+          description:
+            e?.message || "The server could not save the launch executable.",
+        });
+      } finally {
+        setSettingLaunchExeForAll(false);
+      }
+    },
+    [
+      authFetch,
+      canManageGameMetadata,
+      onGameUpdated,
+      serverUrl,
+      showAlert,
+      workingGame.id,
+    ],
+  );
 
   const handleInstallUmu = useCallback(async () => {
     setInstallingUmu(true);
@@ -1348,7 +1423,8 @@ export function GameSettings({
   }, [autoUninstall, handleUninstallGame, installedGame]);
 
   /** Re-fetches the full game so the version list reflects server state. */
-  const refetchGame = useCallback(async (): Promise<GamevaultGame | null> => {    if (!serverUrl) return null;
+  const refetchGame = useCallback(async (): Promise<GamevaultGame | null> => {
+    if (!serverUrl) return null;
     const base = serverUrl.replace(/\/+$/, "");
     const res = await authFetch(`${base}/api/games/${workingGame.id}`, {
       method: "GET",
@@ -4280,6 +4356,12 @@ export function GameSettings({
                                 executables={launchExecutables}
                                 value={selectedLaunchExe}
                                 onChange={setSelectedLaunchExe}
+                                onSetForAllUsers={
+                                  canManageGameMetadata
+                                    ? handleSetLaunchExeForAllUsers
+                                    : undefined
+                                }
+                                settingForAllUsers={settingLaunchExeForAll}
                               />
                             )}
                             {launchScanTruncated && (
