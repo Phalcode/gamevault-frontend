@@ -39,6 +39,20 @@ const OfflineCtx = createContext<OfflineContextValue>({
   setForceOffline: () => {},
 });
 
+async function checkServerReachability(serverUrl: string) {
+  // The status probe must always hit the network. WebView2 can hold a broken
+  // disk-cache entry for this exact URL, which failed every request until the
+  // cache was wiped manually (#101). Status responses are telemetry, never
+  // worth serving from cache.
+  const response = await fetch(`${serverUrl}/api/status`, {
+    signal: AbortSignal.timeout(8000),
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(`GameVault status request failed: HTTP ${response.status}`);
+  }
+}
+
 // ── Provider ─────────────────────────────────────────────────────────────────
 
 export function OfflineProvider({ children }: { children: ReactNode }) {
@@ -55,7 +69,10 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     }
   });
 
+  // Invalidate in-flight checks as soon as forced offline is enabled.
+  const offlineGenerationRef = useRef(0);
   const setForceOffline = useCallback((enabled: boolean) => {
+    if (enabled) offlineGenerationRef.current += 1;
     try {
       if (enabled) {
         localStorage.setItem("gv_force_offline", "1");
@@ -100,21 +117,23 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isTauri || !serverUrl) return;
 
+    let active = true;
     const checkStatus = async () => {
       if (forceOffline) {
         setIsOnline(false);
         return;
       }
+      const generation = offlineGenerationRef.current;
       try {
-        await fetch(`${serverUrl}/api/status`, {
-          signal: AbortSignal.timeout(8000),
-        });
+        await checkServerReachability(serverUrl);
+        if (!active || generation !== offlineGenerationRef.current) return;
         if (!isOnlineRef.current) {
           // Transition: offline → online
           console.log(
             "[offline] transition: OFFLINE → ONLINE, firing reconnect callbacks",
           );
           wasOfflineRef.current = true;
+          setIsOnline(true);
         }
         // Only refresh the timestamp once a minute. Writing it on every 15 s
         // poll forces a new context value (and a re-render of every consumer)
@@ -125,7 +144,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
             : Date.now(),
         );
       } catch {
-        // Network error — server unreachable
+        if (!active || generation !== offlineGenerationRef.current) return;
+        // No successful status response — server unavailable
         if (isOnlineRef.current) {
           console.log("[offline] transition: ONLINE → OFFLINE");
           offlineSinceRef.current = Date.now();
@@ -144,6 +164,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     intervalRef.current = setInterval(checkStatus, 15_000);
 
     return () => {
+      active = false;
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
@@ -178,15 +199,16 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   const checkNow = useCallback(() => {
     if (!serverUrl || forceOffline) return;
+    const generation = offlineGenerationRef.current;
     setIsChecking(true);
-    fetch(`${serverUrl}/api/status`, {
-      signal: AbortSignal.timeout(8000),
-    })
+    checkServerReachability(serverUrl)
       .then(() => {
+        if (generation !== offlineGenerationRef.current) return;
         setIsOnline(true);
         setLastOnlineAt(Date.now());
       })
       .catch(() => {
+        if (generation !== offlineGenerationRef.current) return;
         setIsOnline(false);
       })
       .finally(() => setIsChecking(false));
