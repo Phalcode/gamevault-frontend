@@ -33,11 +33,13 @@
 - Downloads now trust the certificates that are installed in the operating system, so a server behind a reverse proxy with a certificate from an internal or private certificate authority works again instead of failing with "error sending request for url". Logging in already worked because only the download itself validated certificates on its own.
 - A failed download now names the real cause, for example an unknown issuer or a hostname mismatch, instead of only the request URL.
 - Settings → Developer Tools (unlocked by clicking the version number five times) now has an "Ignore Certificate Errors" switch for servers whose self-signed certificate cannot be installed in the system certificate store. It only affects the app's own downloads, image fetches and playtime sync; the window keeps validating certificates.
+- [#72](https://github.com/Phalcode/gamevault-frontend/issues/72) The desktop library can hide already installed games from its Server Games section.
 
 ### Thanks
 
 - @ChrisS85
 - @utlilb
+- @darkblood159
 - @MoSattler
 - @Phoenix-Grand
 - @an7hrax.se

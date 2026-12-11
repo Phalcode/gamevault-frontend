@@ -164,6 +164,7 @@ export default function Library() {
     return DEFAULT_ORDER;
   });
   const [showFilters, setShowFilters] = useState(false);
+  const [hideInstalled, setHideInstalled] = useState(false);
   const [bookmarkFilter, setBookmarkFilter] = useState<BookmarkFilter>("all");
 
   // New filter states
@@ -603,6 +604,14 @@ export default function Library() {
   const installedByGameId = useMemo(
     () => buildInstalledGameMap(installedGames, currentServerIdentifiers),
     [installedGames, currentServerIdentifiers],
+  );
+
+  const visibleServerGames = useMemo(
+    () =>
+      hideInstalled && currentServerIdentifiers.length > 0
+        ? games.filter((game) => !installedByGameId.has(game.id))
+        : games,
+    [games, hideInstalled, installedByGameId, currentServerIdentifiers],
   );
 
   // Client-side filter + sort installed games with the same Library criteria.
@@ -1264,8 +1273,25 @@ export default function Library() {
           <OfflineBanner />
         ) : isTauri ? (
           <SectionExpander
-            title={`Server Games (${games.length} of ${count ?? 0})`}
+            title={
+              hideInstalled
+                ? `Server Games (${visibleServerGames.length} shown)`
+                : `Server Games (${games.length} of ${count ?? 0})`
+            }
             defaultOpen={true}
+            headerRight={
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gv-text">
+                <input
+                  type="checkbox"
+                  checked={hideInstalled}
+                  onChange={(event) =>
+                    setHideInstalled(event.currentTarget.checked)
+                  }
+                  className="size-4 accent-gv-accent"
+                />
+                Hide installed games
+              </label>
+            }
           >
             {serverUrl && loading && games.length === 0 && (
               <div className="grid gap-4 sm:gap-6 grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]">
@@ -1297,8 +1323,18 @@ export default function Library() {
                 )}
               </div>
             )}
+            {hideInstalled &&
+              games.length > 0 &&
+              visibleServerGames.length === 0 &&
+              !hasMore &&
+              !loading &&
+              !error && (
+                <div className="surface-panel-soft rounded-3xl p-8 text-sm text-gv-muted">
+                  All matching server games are already installed.
+                </div>
+              )}
             <div className="min-w-0 grid gap-5 grid-cols-[repeat(auto-fill,minmax(140px,1fr))] py-2 pb-8">
-              {games.map((g, i) => {
+              {visibleServerGames.map((g, i) => {
                 const installed = installedByGameId.get(g.id);
                 const cardGame = installed
                   ? {
