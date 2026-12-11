@@ -22,6 +22,7 @@ import type { GameVaultConfig } from "@/models/gamevaultconfig";
 import { useAuth } from "@/context/AuthContext";
 import { useAlertDialog } from "@/context/AlertDialogContext";
 import { LaunchExecutableSelect } from "./LaunchExecutableSelect";
+import { LaunchParametersField } from "./LaunchParametersField";
 import { useServerStatus } from "@/hooks/useServerStatus";
 import { useUmu, type UmuStatusInfo } from "@/context/UmuContext";
 import { isWindowsExecutablePath } from "@/components/downloads/install-utils";
@@ -206,6 +207,25 @@ type TabKey =
   | "launch-options"
   | "game-files";
 
+/** Per-game launch options that can be shared with all users of the server. */
+type LaunchOptionField = "launch_executable" | "launch_parameters";
+
+const launchOptionCopy: Record<
+  LaunchOptionField,
+  { question: string; description: (value: string) => string }
+> = {
+  launch_executable: {
+    question: "Set this executable for all users?",
+    description: (value) =>
+      `"${value}" becomes the default launch executable of this game for everyone on this server. Users can still choose a different one in their own client settings.`,
+  },
+  launch_parameters: {
+    question: "Set these launch parameters for all users?",
+    description: (value) =>
+      `"${value}" become the default launch parameters of this game for everyone on this server. Users can still override them in their own client settings.`,
+  },
+};
+
 export function GameSettings({
   game,
   onClose,
@@ -331,7 +351,8 @@ export function GameSettings({
   );
   const [makingExecutable, setMakingExecutable] = useState(false);
   const [creatingShortcut, setCreatingShortcut] = useState(false);
-  const [settingLaunchExeForAll, setSettingLaunchExeForAll] = useState(false);
+  const [settingForAllField, setSettingForAllField] =
+    useState<LaunchOptionField | null>(null);
   const [launchParams, setLaunchParams] = useState<string>("");
   const [launchAsAdmin, setLaunchAsAdmin] = useState<boolean>(false);
   const [umuGameId, setUmuGameId] = useState<string>("");
@@ -793,24 +814,24 @@ export function GameSettings({
   ]);
 
   /**
-   * Stores the selected executable in the game metadata, so every user of this
-   * server receives it as the default launch executable. Editor/Admin only: the
-   * button is not rendered for other users and the server rejects metadata edits
-   * below that role.
+   * Stores one launch option in the game metadata, so every user of this server
+   * receives it as the default. Editor/Admin only: the buttons are not rendered
+   * for other users and the server rejects metadata edits below that role.
    */
-  const handleSetLaunchExeForAllUsers = useCallback(
-    async (exe: string) => {
-      if (!canManageGameMetadata || !exe) return;
+  const handleSetLaunchOptionForAllUsers = useCallback(
+    async (field: LaunchOptionField, value: string) => {
+      const trimmed = value.trim();
+      if (!canManageGameMetadata || !trimmed) return;
 
       const confirmed = await showAlert({
-        title: "Set this executable for all users?",
-        description: `"${exe}" becomes the default launch executable of this game for everyone on this server. Users can still choose a different one in their own client settings.`,
+        title: launchOptionCopy[field].question,
+        description: launchOptionCopy[field].description(trimmed),
         affirmativeText: "Set for all users",
         negativeText: "Cancel",
       });
       if (!confirmed) return;
 
-      setSettingLaunchExeForAll(true);
+      setSettingForAllField(field);
       try {
         const base = serverUrl?.replace(/\/+$/, "");
         if (!base) throw new Error("Missing server URL");
@@ -822,7 +843,7 @@ export function GameSettings({
             Accept: "application/json",
           },
           body: JSON.stringify({
-            user_metadata: { launch_executable: exe },
+            user_metadata: { [field]: trimmed },
           }),
         });
 
@@ -830,7 +851,7 @@ export function GameSettings({
           throw new Error(
             await getErrorMessage(
               res,
-              "The server could not save the launch executable.",
+              "The server could not save the launch settings.",
             ),
           );
         }
@@ -840,15 +861,15 @@ export function GameSettings({
         onGameUpdated?.(updatedGame);
         emitGameUpdated(updatedGame);
 
-        await showAlert({ title: "Launch executable updated for all users." });
+        await showAlert({ title: "Launch settings updated for all users." });
       } catch (e: any) {
         await showAlert({
-          title: "Could not update the launch executable",
+          title: "Could not update the launch settings",
           description:
-            e?.message || "The server could not save the launch executable.",
+            e?.message || "The server could not save the launch settings.",
         });
       } finally {
-        setSettingLaunchExeForAll(false);
+        setSettingForAllField(null);
       }
     },
     [
@@ -4358,10 +4379,16 @@ export function GameSettings({
                                 onChange={setSelectedLaunchExe}
                                 onSetForAllUsers={
                                   canManageGameMetadata
-                                    ? handleSetLaunchExeForAllUsers
+                                    ? (exe) =>
+                                        handleSetLaunchOptionForAllUsers(
+                                          "launch_executable",
+                                          exe,
+                                        )
                                     : undefined
                                 }
-                                settingForAllUsers={settingLaunchExeForAll}
+                                settingForAllUsers={
+                                  settingForAllField === "launch_executable"
+                                }
                               />
                             )}
                             {launchScanTruncated && (
@@ -4377,13 +4404,21 @@ export function GameSettings({
                             label="Launch Parameters"
                             description="Optional command-line arguments passed to the executable."
                           >
-                            <Input
-                              name="launchParams"
+                            <LaunchParametersField
                               value={launchParams}
-                              onChange={(e: any) =>
-                                setLaunchParams(e.target.value)
+                              onChange={setLaunchParams}
+                              onSetForAllUsers={
+                                canManageGameMetadata
+                                  ? (params) =>
+                                      handleSetLaunchOptionForAllUsers(
+                                        "launch_parameters",
+                                        params,
+                                      )
+                                  : undefined
                               }
-                              placeholder="e.g. -fullscreen -width 1920"
+                              settingForAllUsers={
+                                settingForAllField === "launch_parameters"
+                              }
                             />
                           </SettingsRow>
 

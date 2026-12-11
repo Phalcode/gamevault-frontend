@@ -1,7 +1,8 @@
 import { Button } from "@/components/tailwind/button";
 import { useAlertDialog } from "@/context/AlertDialogContext";
-import { ClipboardDocumentIcon, UsersIcon } from "@heroicons/react/24/outline";
+import { ClipboardDocumentIcon } from "@heroicons/react/24/outline";
 import { Listbox, ListboxLabel, ListboxOption } from "@tw/listbox";
+import { SetLaunchOptionForAllUsersButton } from "./SetLaunchOptionForAllUsersButton";
 
 type LaunchExecutableSelectProps = {
   executables: string[];
@@ -18,6 +19,13 @@ type LaunchExecutableSelectProps = {
   settingForAllUsers?: boolean;
 };
 
+/**
+ * Executable picker of a game installation.
+ *
+ * The picker always takes the full width of the settings column, the actions
+ * wrap below it. Putting them in one row squeezed the picker to its chevron,
+ * which made the current selection unreadable.
+ */
 export function LaunchExecutableSelect({
   executables,
   value,
@@ -39,48 +47,45 @@ export function LaunchExecutableSelect({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <Listbox
-          name="launchExe"
-          aria-label="Launch executable"
-          value={value}
-          onChange={(path) => onChange(String(path))}
-        >
-          <ListboxOption value="">
-            <ListboxLabel>-- Select executable --</ListboxLabel>
-          </ListboxOption>
-          {executables.map((exe) => (
-            <ListboxOption key={exe} value={exe}>
-              <ListboxLabel>
-                <span translate="no">{exe}</span>
-              </ListboxLabel>
-            </ListboxOption>
-          ))}
-        </Listbox>
-      </div>
-      <Button
-        type="button"
-        color="zinc"
-        onClick={() => void copyPath()}
-        disabled={!value}
-        aria-label="Copy launch executable path"
+    <div className="flex flex-col gap-2">
+      <Listbox
+        name="launchExe"
+        aria-label="Launch executable"
+        className="truncate"
+        value={value}
+        onChange={(path) => onChange(String(path))}
       >
-        <ClipboardDocumentIcon aria-hidden="true" />
-        Copy Path
-      </Button>
-      {onSetForAllUsers && (
+        <ListboxOption value="">
+          <ListboxLabel>-- Select executable --</ListboxLabel>
+        </ListboxOption>
+        {executables.map((exe) => (
+          <ListboxOption key={exe} value={exe}>
+            <ListboxLabel>
+              <span translate="no">{exe}</span>
+            </ListboxLabel>
+          </ListboxOption>
+        ))}
+      </Listbox>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          color="indigo"
-          onClick={() => void onSetForAllUsers(value)}
-          disabled={!value || settingForAllUsers}
-          aria-label="Set launch executable for all users"
+          color="zinc"
+          onClick={() => void copyPath()}
+          disabled={!value}
+          aria-label="Copy launch executable path"
         >
-          <UsersIcon aria-hidden="true" />
-          {settingForAllUsers ? "Setting…" : "Set for all users"}
+          <ClipboardDocumentIcon aria-hidden="true" />
+          Copy Path
         </Button>
-      )}
+        {onSetForAllUsers && (
+          <SetLaunchOptionForAllUsersButton
+            onClick={() => void onSetForAllUsers(value)}
+            disabled={!value}
+            busy={settingForAllUsers}
+            ariaLabel="Set launch executable for all users"
+          />
+        )}
+      </div>
     </div>
   );
 }
