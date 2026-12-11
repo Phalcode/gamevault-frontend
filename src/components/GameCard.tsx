@@ -10,6 +10,7 @@ import {
   StarIcon as StarSolid,
   Cog8ToothIcon,
   ArrowUpCircleIcon,
+  ArchiveBoxIcon,
 } from "@heroicons/react/24/solid";
 import { StarIcon as StarOutline } from "@heroicons/react/24/outline";
 import { Button } from "@tw/button";
@@ -41,6 +42,21 @@ import clsx from "clsx";
 import { memo, useCallback, useMemo, useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { GameVersion } from "@/api/models/GameVersion";
+
+const installTypeBadges = new Map([
+  [
+    "WINDOWS_SETUP",
+    { label: "Windows Setup", short: "WS", icon: Cog8ToothIcon },
+  ],
+  [
+    "WINDOWS_PORTABLE",
+    { label: "Windows Portable", short: "WP", icon: ArchiveBoxIcon },
+  ],
+  [
+    "LINUX_PORTABLE",
+    { label: "Linux Portable", short: "LP", icon: ArchiveBoxIcon },
+  ],
+]);
 
 const GameCard = memo(function GameCard({
   game,
@@ -93,6 +109,21 @@ const GameCard = memo(function GameCard({
   const navigate = useNavigate();
 
   const coverId = getGameCoverMediaId(localGame) as number | string | null;
+
+  // A single card may offer several versions with different install types.
+  // Don't show the default version's type if it would mislabel other versions.
+  const versions = localGame.versions;
+  const firstVersionType = versions?.[0]?.type;
+  const installType = installedInfo
+    ? installedInfo.gameType
+    : versions?.length
+      ? versions.every((version) => version.type === firstVersionType)
+        ? firstVersionType
+        : undefined
+      : localGame.type;
+  const installTypeBadge = installType
+    ? installTypeBadges.get(installType)
+    : undefined;
 
   useEffect(() => {
     setLocalGame(game);
@@ -470,6 +501,17 @@ const GameCard = memo(function GameCard({
               the Media clip wrapper, so it bleeds 1px into the footer and the
               bottom of the artwork never shows a 1px open line in Chromium. */}
             <div className="pointer-events-none absolute inset-x-0 -bottom-px h-24 bg-[linear-gradient(transparent,var(--color-gv-panel)_90%)] opacity-0 group-hover/card:opacity-100! group-focus-within/card:opacity-100!" />
+
+            {installTypeBadge && (
+              <span
+                title={installTypeBadge.label}
+                className="absolute bottom-2 left-2 z-10 inline-flex h-6 items-center gap-1 rounded-full bg-gv-panel/90 px-2 text-[10px] font-semibold text-gv-text ring-1 ring-gv-line transition-opacity group-hover/card:pointer-events-none group-hover/card:opacity-0! group-focus-within/card:opacity-0!"
+              >
+                <installTypeBadge.icon className="size-3" aria-hidden="true" />
+                <span aria-hidden="true">{installTypeBadge.short}</span>
+                <span className="sr-only">{installTypeBadge.label}</span>
+              </span>
+            )}
 
             {/* Icon-only "Installed" / "Update available" indicator in the
               lower-right corner so server games that are already installed
