@@ -25,6 +25,7 @@
 - Fixed SSO login in the desktop app when the identity provider runs its own login popup, like Authentik's Plex source. The app now allows those popups instead of silently blocking them, so the login can finish.
 - [#94](https://github.com/Phalcode/gamevault-frontend/issues/94) Fixed games not starting on macOS and Linux when they come from ZIP or 7z archives or from a single compressed file like an `.AppImage.gz`. Extraction and installation dropped the executable permission of their programs, so a macOS app failed with "The application can't be opened".
 - [#93](https://github.com/Phalcode/gamevault-frontend/issues/93) Fixed the umu setup overlay staying on screen after an installer on Linux exited, and installer failures now show an Install Failed status with a "View launch log" button so you can see what went wrong and retry.
+- [#82](https://github.com/Phalcode/gamevault-frontend/issues/82) Game Settings can now search SteamGridDB for cover art alongside Google Images.
 - Game names stay untranslated in game settings, bookmarks, alerts and notifications.
 - Long game names in Game Settings now stay within the sidebar instead of overlapping its content.
 - [#73](https://github.com/Phalcode/gamevault-frontend/issues/73) Copy the selected launch executable path from Game Settings and, as an editor or admin, apply the launch executable or the launch parameters to all users with one click.
