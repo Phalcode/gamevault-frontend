@@ -125,6 +125,83 @@ export function normalizeAndDedupeInstalledGames(
 }
 
 /**
+ * All installed versions of one game that belong to the given server, newest
+ * first. Entries without usable directories are skipped and duplicates (for
+ * example from overlapping root paths) are removed.
+ */
+export function filterInstalledGameVersionsForServer(
+  installedGames: readonly InstalledGameInfo[],
+  gameId: number,
+  serverIdentifiers: string[],
+): InstalledGameInfo[] {
+  const seen = new Set<string>();
+  const matches: InstalledGameInfo[] = [];
+
+  for (const info of installedGames) {
+    const owner = installedGameOwnerForServer(info, serverIdentifiers);
+    if (!owner || owner.gameId !== gameId) continue;
+    if (!info.installationDirectory.trim() || !info.versionDirectory.trim()) {
+      continue;
+    }
+
+    const key = `${owner.gameId}:${info.versionDirectory}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    matches.push({ ...info, gameId: owner.gameId });
+  }
+
+  return matches.sort((a, b) => Number(b.versionId) - Number(a.versionId));
+}
+
+/** The installed version the client treats as current: the highest version id. */
+export function getCurrentInstalledVersion<
+  T extends Pick<InstalledGameInfo, "versionId">,
+>(versions: readonly T[]): T | null {
+  if (versions.length === 0) return null;
+  return versions.reduce((current, candidate) =>
+    Number(candidate.versionId) > Number(current.versionId)
+      ? candidate
+      : current,
+  );
+}
+
+/** Whether two installation records point at the same installed version. */
+export function isSameInstalledVersion(
+  a: Pick<InstalledGameInfo, "versionId" | "versionDirectory">,
+  b: Pick<InstalledGameInfo, "versionId" | "versionDirectory">,
+): boolean {
+  const aDirectory = a.versionDirectory.trim();
+  const bDirectory = b.versionDirectory.trim();
+  if (aDirectory && bDirectory) return aDirectory === bDirectory;
+  return Number(a.versionId) === Number(b.versionId);
+}
+
+/** Every installed version except the current one; safe to offer for deletion. */
+export function getOtherInstalledVersions<
+  T extends Pick<InstalledGameInfo, "versionId" | "versionDirectory">,
+>(
+  versions: readonly T[],
+  current: Pick<InstalledGameInfo, "versionId" | "versionDirectory"> | null,
+): T[] {
+  if (!current) return [];
+  return versions.filter(
+    (version) => !isSameInstalledVersion(version, current),
+  );
+}
+
+/** Display name of an installed version, falling back to its folder name. */
+export function installedVersionLabel(
+  version: Pick<InstalledGameInfo, "versionName" | "versionDirectory">,
+): string {
+  const name = version.versionName.trim();
+  if (name) return name;
+
+  const directory = version.versionDirectory.replace(/[\\/]+$/, "");
+  const parts = directory.split(/[\\/]/);
+  return parts[parts.length - 1] || version.versionDirectory;
+}
+
+/**
  * Finds an installed game by id across all configured root paths, restricted
  * to the current server.
  *

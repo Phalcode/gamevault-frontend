@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  filterInstalledGameVersionsForServer,
   findInstalledGameById,
+  getCurrentInstalledVersion,
+  getOtherInstalledVersions,
   installedGameKey,
   installedGameOriginServerUrl,
   installedGameOwnerForServer,
+  installedVersionLabel,
+  isSameInstalledVersion,
   normalizeAndDedupeInstalledGames,
   normalizeInstalledGame,
 } from "./installedGames";
@@ -129,6 +134,155 @@ describe("server ownership helpers", () => {
     });
 
     expect(installedGameKey(game)).not.toBe(installedGameKey(other));
+  });
+});
+
+describe("installed game versions", () => {
+  const version = (
+    versionId: number,
+    versionDirectory: string,
+    overrides: Record<string, any> = {},
+  ) =>
+    normalizeInstalledGame({
+      gameId: 5,
+      gameTitle: "Game",
+      versionId,
+      versionName: `v${versionId}`,
+      installationDirectory: `${versionDirectory}/Installation`,
+      versionDirectory,
+      owners: [
+        {
+          serverUrl: "https://a.example",
+          identifiers: ["uuid-a", "https://a.example"],
+          gameId: 5,
+        },
+      ],
+      ...overrides,
+    });
+
+  it("filters versions by server and game id, dedupes and sorts newest first", () => {
+    const oldVersion = version(1, "/games/Game/Versions/1.0");
+    const newVersion = version(2, "/games/Game/Versions/2.0");
+    const duplicate = version(2, "/games/Game/Versions/2.0");
+    const otherServer = version(3, "/games/Game/Versions/3.0", {
+      owners: [
+        {
+          serverUrl: "https://b.example",
+          identifiers: ["uuid-b", "https://b.example"],
+          gameId: 5,
+        },
+      ],
+    });
+    const otherGame = version(4, "/games/Other/Versions/4.0", {
+      owners: [
+        {
+          serverUrl: "https://a.example",
+          identifiers: ["uuid-a", "https://a.example"],
+          gameId: 9,
+        },
+      ],
+    });
+    const missingDirectory = version(5, "");
+
+    const result = filterInstalledGameVersionsForServer(
+      [
+        oldVersion,
+        otherServer,
+        newVersion,
+        duplicate,
+        otherGame,
+        missingDirectory,
+      ],
+      5,
+      ["uuid-a"],
+    );
+
+    expect(result.map((entry) => entry.versionId)).toEqual([2, 1]);
+    expect(result.map((entry) => entry.versionDirectory)).toEqual([
+      "/games/Game/Versions/2.0",
+      "/games/Game/Versions/1.0",
+    ]);
+  });
+
+  it("uses the ownership game id for the matched server", () => {
+    const entry = version(2, "/games/Game/Versions/2.0", {
+      gameId: 99,
+      owners: [
+        {
+          serverUrl: "https://a.example",
+          identifiers: ["uuid-a"],
+          gameId: 5,
+        },
+      ],
+    });
+
+    const result = filterInstalledGameVersionsForServer([entry], 5, ["uuid-a"]);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].gameId).toBe(5);
+  });
+
+  it("returns no versions when the server does not own the install", () => {
+    const entry = version(2, "/games/Game/Versions/2.0");
+
+    expect(
+      filterInstalledGameVersionsForServer([entry], 5, ["uuid-other"]),
+    ).toEqual([]);
+  });
+
+  it("treats the highest version id as the current version", () => {
+    const versions = [
+      version(1, "/games/Game/Versions/1.0"),
+      version(3, "/games/Game/Versions/3.0"),
+      version(2, "/games/Game/Versions/2.0"),
+    ];
+
+    expect(getCurrentInstalledVersion(versions)?.versionId).toBe(3);
+    expect(getCurrentInstalledVersion([])).toBeNull();
+  });
+
+  it("returns all installed versions except the current one", () => {
+    const oldVersion = version(1, "/games/Game/Versions/1.0");
+    const middleVersion = version(2, "/games/Game/Versions/2.0");
+    const currentVersion = version(3, "/games/Game/Versions/3.0");
+    const versions = [currentVersion, middleVersion, oldVersion];
+
+    const others = getOtherInstalledVersions(versions, currentVersion);
+
+    expect(others.map((entry) => entry.versionId)).toEqual([2, 1]);
+    expect(
+      others.some((entry) => isSameInstalledVersion(entry, currentVersion)),
+    ).toBe(false);
+    expect(getOtherInstalledVersions(versions, null)).toEqual([]);
+  });
+
+  it("matches the same version by directory even when ids differ", () => {
+    const first = version(1, "/games/Game/Versions/1.0");
+    const sameDirectory = version(7, "/games/Game/Versions/1.0");
+    const differentDirectory = version(1, "/games/Game/Versions/1.0-copy");
+
+    expect(isSameInstalledVersion(first, sameDirectory)).toBe(true);
+    expect(isSameInstalledVersion(first, differentDirectory)).toBe(false);
+  });
+
+  it("labels a version by name and falls back to the directory name", () => {
+    expect(
+      installedVersionLabel(
+        version(1, "/games/Game/Versions/1.0", { versionName: " 1.0.0 " }),
+      ),
+    ).toBe("1.0.0");
+    expect(
+      installedVersionLabel(
+        version(2, "/games/Game/Versions/2.0", { versionName: "   " }),
+      ),
+    ).toBe("2.0");
+    expect(
+      installedVersionLabel(
+        version(3, "C:\\games\\GameVault\\Game\\Versions\\3.0\\", {
+          versionName: "",
+        }),
+      ),
+    ).toBe("3.0");
   });
 });
 

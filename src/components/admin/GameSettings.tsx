@@ -45,9 +45,14 @@ import {
 } from "@/utils/desktopShortcut";
 import { serverIdentifiers } from "@/utils/serverIdentity";
 import {
-  installedGameOwnerForServer,
+  filterInstalledGameVersionsForServer,
+  getCurrentInstalledVersion,
+  getOtherInstalledVersions,
+  installedVersionLabel,
+  isSameInstalledVersion,
   normalizeInstalledGame,
 } from "@/utils/installedGames";
+import { invalidateInstalledGames } from "@/hooks/useInstalledGames";
 import {
   PhotoIcon,
   CircleStackIcon,
@@ -260,6 +265,11 @@ export function GameSettings({
   const [installedGame, setInstalledGame] = useState<InstalledGameInfo | null>(
     installedGameOverride ?? null,
   );
+  const [installedVersions, setInstalledVersions] = useState<
+    InstalledGameInfo[]
+  >(installedGameOverride ? [installedGameOverride] : []);
+  const [deletingInstalledVersionPath, setDeletingInstalledVersionPath] =
+    useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState(false);
   const isTauri = isTauriApp();
   const { isOnline } = useOnlineStatus();
@@ -431,10 +441,11 @@ export function GameSettings({
     }
     return null;
   }, [installedGame]);
-  const { data: diskUsageData, loading: diskUsageLoading } = useDiskUsage(
-    diskUsageRoot?.path,
-    installedGame?.versionDirectory,
-  );
+  const {
+    data: diskUsageData,
+    loading: diskUsageLoading,
+    refetch: refetchDiskUsage,
+  } = useDiskUsage(diskUsageRoot?.path, installedGame?.versionDirectory);
 
   const openImageSearch = useCallback(
     async (searchTerms: string) => {
@@ -464,19 +475,18 @@ export function GameSettings({
     [isTauri, showAlert, workingGame.metadata?.title, workingGame.title],
   );
 
-  const findInstalledGameFor = useCallback(
+  const findInstalledGameVersionsFor = useCallback(
     async (
       identities: string[],
       targetGameId: number,
-    ): Promise<InstalledGameInfo | null> => {
-      if (!isTauri) return null;
+    ): Promise<InstalledGameInfo[]> => {
+      if (!isTauri) return [];
       const rootPaths = getRootPaths();
-      if (!rootPaths.length) return null;
+      if (!rootPaths.length) return [];
 
       const { invoke } = await import("@tauri-apps/api/core");
 
       const allResults: ReturnType<typeof normalizeInstalledGame>[] = [];
-      const seen = new Set<string>();
 
       for (const root of rootPaths) {
         const rawResults = await invoke<any[]>("list_installed_games", {
@@ -484,31 +494,15 @@ export function GameSettings({
         }).catch(() => [] as any[]);
 
         for (const r of rawResults) {
-          const info = normalizeInstalledGame(r);
-          const owner = installedGameOwnerForServer(info, identities);
-          if (!owner || owner.gameId !== targetGameId) continue;
-          if (
-            !info.installationDirectory.trim() ||
-            !info.versionDirectory.trim()
-          ) {
-            continue;
-          }
-
-          const key = `${owner.gameId}:${info.versionDirectory}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            allResults.push({ ...info, gameId: owner.gameId });
-          }
+          allResults.push(normalizeInstalledGame(r));
         }
       }
 
-      const match = allResults.sort(
-        (a, b) => Number(b.versionId) - Number(a.versionId),
-      )[0];
-
-      if (!match) return null;
-
-      return {
+      return filterInstalledGameVersionsForServer(
+        allResults,
+        targetGameId,
+        identities,
+      ).map((match) => ({
         gameId: match.gameId,
         gameTitle:
           match.gameTitle.trim() ||
@@ -520,47 +514,69 @@ export function GameSettings({
         versionName: match.versionName.trim(),
         installationDirectory: match.installationDirectory,
         versionDirectory: match.versionDirectory,
-      };
+      }));
     },
     [isTauri, workingGame.metadata?.title, workingGame.title],
   );
 
-  const findInstalledGame = useCallback(
-    () =>
-      findInstalledGameFor(
-        serverIdentifiers(serverUrl, serverInfo?.server_uuid),
-        workingGame.id,
-      ),
-    [findInstalledGameFor, serverUrl, serverInfo?.server_uuid, workingGame.id],
-  );
-
-  const findRemainingInstalledVersion = useCallback(async () => {
-    if (installedGameOverride) {
-      return findInstalledGameFor(
-        installedGameOverride.serverIdentifiers,
-        installedGameOverride.gameId,
+  const overrideServerIdentifiers = installedGameOverride?.serverIdentifiers;
+  const overrideGameId = installedGameOverride?.gameId;
+  const findInstalledGameVersions = useCallback(() => {
+    if (overrideServerIdentifiers) {
+      return findInstalledGameVersionsFor(
+        overrideServerIdentifiers,
+        overrideGameId ?? workingGame.id,
       );
     }
-    return findInstalledGame();
-  }, [findInstalledGame, findInstalledGameFor, installedGameOverride]);
+    return findInstalledGameVersionsFor(
+      serverIdentifiers(serverUrl, serverInfo?.server_uuid),
+      workingGame.id,
+    );
+  }, [
+    findInstalledGameVersionsFor,
+    overrideGameId,
+    overrideServerIdentifiers,
+    serverInfo?.server_uuid,
+    serverUrl,
+    workingGame.id,
+  ]);
+
+  const findRemainingInstalledVersion = useCallback(async () => {
+    const versions = await findInstalledGameVersions();
+    return getCurrentInstalledVersion(versions);
+  }, [findInstalledGameVersions]);
 
   useEffect(() => {
-    if (installedGameOverride) {
-      setInstalledGame(installedGameOverride);
-      return;
-    }
-
     let cancelled = false;
 
     (async () => {
+      if (installedGameOverride) {
+        setInstalledGame(installedGameOverride);
+        setInstalledVersions([installedGameOverride]);
+        try {
+          const versions = await findInstalledGameVersions();
+          if (!cancelled && versions.length > 0) {
+            setInstalledVersions(versions);
+            setInstalledGame(
+              getCurrentInstalledVersion(versions) ?? versions[0],
+            );
+          }
+        } catch (error) {
+          console.warn("Failed to detect installed game state:", error);
+        }
+        return;
+      }
+
       try {
-        const nextInstalledGame = await findInstalledGame();
+        const versions = await findInstalledGameVersions();
         if (!cancelled) {
-          setInstalledGame(nextInstalledGame);
+          setInstalledVersions(versions);
+          setInstalledGame(getCurrentInstalledVersion(versions));
         }
       } catch (error) {
         console.warn("Failed to detect installed game state:", error);
         if (!cancelled) {
+          setInstalledVersions([]);
           setInstalledGame(null);
         }
       }
@@ -569,7 +585,7 @@ export function GameSettings({
     return () => {
       cancelled = true;
     };
-  }, [findInstalledGame, installedGameOverride]);
+  }, [findInstalledGameVersions, installedGameOverride]);
 
   useEffect(() => {
     if (installedOnly) {
@@ -1431,6 +1447,92 @@ export function GameSettings({
     workingGame.metadata?.uninstaller_parameters,
     workingGame.title,
   ]);
+
+  const handleDeleteInstalledVersion = useCallback(
+    async (version: InstalledGameInfo) => {
+      if (!installedGame) return;
+
+      // Only paths from the scanned list of this game on the current server are
+      // eligible, and the current version can only be removed via Uninstall.
+      const target = getOtherInstalledVersions(
+        installedVersions,
+        installedGame,
+      ).find(
+        (candidate) =>
+          candidate.gameId === installedGame.gameId &&
+          candidate.versionDirectory === version.versionDirectory &&
+          candidate.versionId === version.versionId,
+      );
+      if (!target) return;
+
+      const versionLabel = installedVersionLabel(target);
+      const confirmed = await showAlert({
+        title: (
+          <>
+            Delete installed version <span translate="no">{versionLabel}</span>?
+          </>
+        ),
+        description: (
+          <>
+            This will permanently delete{" "}
+            <span translate="no">{target.versionDirectory}</span> from your
+            computer. This cannot be undone.
+          </>
+        ),
+        affirmativeText: "Delete",
+        negativeText: "Cancel",
+      });
+      if (!confirmed) return;
+
+      setDeletingInstalledVersionPath(target.versionDirectory);
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        await invoke("fs_remove", {
+          path: target.versionDirectory,
+          recursive: true,
+        });
+
+        let remainingVersions: InstalledGameInfo[];
+        try {
+          remainingVersions = await findInstalledGameVersions();
+        } catch {
+          remainingVersions = installedVersions.filter(
+            (candidate) => !isSameInstalledVersion(candidate, target),
+          );
+        }
+        setInstalledVersions(remainingVersions);
+        setInstalledGame(
+          getCurrentInstalledVersion(remainingVersions) ?? installedGame,
+        );
+        invalidateInstalledGames();
+        onUninstalled?.();
+        refetchDiskUsage();
+
+        await showAlert({
+          title: "Installed version deleted",
+          affirmativeText: "OK",
+        });
+      } catch (error: any) {
+        await showAlert({
+          title: "Error",
+          description:
+            error?.message || "Failed to delete the installed version",
+          affirmativeText: "OK",
+        });
+      } finally {
+        setDeletingInstalledVersionPath(null);
+      }
+    },
+    [
+      findInstalledGameVersions,
+      installedGame,
+      installedVersions,
+      invalidateInstalledGames,
+      onUninstalled,
+      refetchDiskUsage,
+      showAlert,
+    ],
+  );
 
   // A `gamevault://uninstall` request opens this modal with the flag set. Run
   // the regular confirmation flow once the installed game was resolved; it
@@ -4286,6 +4388,74 @@ export function GameSettings({
                         </p>
                       )}
                     </div>
+
+                    {installedVersions.length > 1 && (
+                      <div className="rounded-xl border border-gv-line bg-gv-panel-soft p-4">
+                        <h4 className="text-sm font-medium text-gv-text">
+                          Installed versions
+                        </h4>
+                        <ul className="mt-3 space-y-2">
+                          {installedVersions.map((version) => {
+                            const isCurrent = isSameInstalledVersion(
+                              version,
+                              installedGame,
+                            );
+                            const versionLabel = installedVersionLabel(version);
+                            const isDeleting =
+                              deletingInstalledVersionPath ===
+                              version.versionDirectory;
+                            return (
+                              <li
+                                key={version.versionDirectory}
+                                className="rounded-lg border border-gv-line bg-gv-panel px-3 py-2.5"
+                              >
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span
+                                        className="text-sm font-medium text-gv-text"
+                                        translate="no"
+                                      >
+                                        {versionLabel}
+                                      </span>
+                                      {isCurrent && (
+                                        <span className="rounded-full bg-gv-accent/15 px-2 py-0.5 text-[10px] font-semibold text-gv-accent">
+                                          Current
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div
+                                      className="mt-1 break-all font-mono text-xs text-gv-muted"
+                                      translate="no"
+                                    >
+                                      {version.versionDirectory}
+                                    </div>
+                                  </div>
+                                  {!isCurrent && (
+                                    <Button
+                                      color="rose"
+                                      onClick={() =>
+                                        void handleDeleteInstalledVersion(
+                                          version,
+                                        )
+                                      }
+                                      disabled={
+                                        deletingInstalledVersionPath !== null ||
+                                        uninstalling
+                                      }
+                                      aria-label={`Delete version ${versionLabel}`}
+                                    >
+                                      <TrashIcon className="w-4 h-4" />
+                                      {isDeleting ? "Deleting..." : "Delete"}
+                                    </Button>
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap gap-3">
                       <Button
